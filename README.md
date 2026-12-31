@@ -15,7 +15,8 @@
 | `docs/drawdown.html` | 回撤幅度与修复时间可缩放联动页：滚轮/框选/缩略导航缩放，两图共享窗口与十字光标，阶段事件表点击联动 |
 | `docs/data.json` | 每日自动生成的全历史比值、分位、状态与指令 |
 | `docs/position.json` | **手动维护**的已投份数 / 止盈档位，Actions 不覆盖 |
-| `.github/workflows/daily_signal.yml` | 北京时间每周一至周五 15:40 定时运行 |
+| `.github/workflows/daily_signal.yml` | 北京时间每周一至周五 15:40 定时运行；结束自动部署 GitHub Pages（deploy-pages job） |
+| `.github/workflows/deploy_pages.yml` | 每次推送修改到 main 后自动发布站点（docs/ 为站点根） |
 
 ## 部署步骤（约 10 分钟）
 
