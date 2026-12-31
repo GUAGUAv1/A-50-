@@ -62,6 +62,7 @@ th{color:var(--muted);font-weight:500}.note{font-size:12px;color:var(--muted);ma
       <span class="kchip">500 份 · 每份 1,000 元 · 半速 500 元</span>
       <span class="kchip">全收益回测 19.54% ｜ 夏普 1.07 ｜ 回撤 -20.57%</span>
       <span class="kchip">纪律：周日看一次账户 · 每年 1 月锚点复核</span>
+      <a class="kchip" href="#ma200Panel" style="text-decoration:none">为什么跌破 MA200 要半速？→</a>
     </div>
   </section>
 
@@ -151,6 +152,35 @@ th{color:var(--muted);font-weight:500}.note{font-size:12px;color:var(--muted);ma
     <h2>近 20 个交易日明细</h2>
     <table><thead><tr><th>日期</th><th>创50</th><th>红利低波</th><th>比值 R</th><th>日变动</th><th>3年分位</th></tr></thead><tbody id="tbl"></tbody></table>
   </div>
+
+  <details class="card" id="ma200Panel">
+    <summary style="cursor:pointer;font-weight:600">规则解读：为什么跌破 MA200 要半速定投？（66 位评审团投票 + 系数扫描实证）</summary>
+    <div style="margin-top:12px">
+      <p style="margin:0 0 10px"><b>一句话机制</b>：R 阈值管「便不便宜」，MA200 管「趋势认不认」。R 低位说明便宜，但价格仍在 MA200 下方说明趋势未确认——半速 = <b>继续买，但留一半子弹</b>：若下跌延续（2018、2021-2024）摊得更快、回撤更浅；若 V 型反转（2023-2026）则少赚。这是用「可承受」换「可坚持」。</p>
+      <p style="margin:0 0 6px"><b>① 系数扫描</b>（同口径：全收益收益 / 价格MA200 / 零费率 / 货基2.3%，2014-06-18 ~ 2026-12-29）：</p>
+      <table><thead><tr><th>半速系数</th><th>年化</th><th>夏普</th><th>最大回撤</th><th>2026样本外</th></tr></thead>
+      <tbody>
+        <tr><td>0（跌破就停投）</td><td>17.58%</td><td><b>1.11</b></td><td><b>-16.92%</b></td><td>+8.7%</td></tr>
+        <tr><td>0.25</td><td>19.11%</td><td>1.09</td><td>-19.65%</td><td>+9.6%</td></tr>
+        <tr style="background:var(--soft)"><td><b>0.5（现行）</b></td><td>20.21%</td><td>1.06</td><td>-20.70%</td><td>+10.3%</td></tr>
+        <tr><td>0.75</td><td>20.99%</td><td>1.03</td><td>-22.97%</td><td>+10.8%</td></tr>
+        <tr><td>1（不过滤全速）</td><td><b>21.15%</b></td><td>0.98</td><td>-27.29%</td><td>+10.8%</td></tr>
+      </tbody></table>
+      <p class="note" style="margin:6px 0 12px">0.5 正处在夏普-回撤前沿的「膝点」：从 0.5 提到 1.0，年化只 +0.94pct，回撤却恶化 6.6pct、夏普 -0.08；降到 0 则损失 2.63pct 年化。</p>
+      <p style="margin:0 0 6px"><b>② 分轮拆解</b>（半速 vs 全速）：第 1 轮打平（+6.5%）；第 2 轮半速反超 <b>+1.6pct</b>（+122.7% vs +121.0%）；<b>第 3 轮（2023-2026）半速落后 -20.3pct</b>（+81.3% vs +101.6%）——全速派的全部超额收益都来自这一轮 V 型反转。</p>
+      <p style="margin:0 0 6px"><b>③ 评审团投票</b>：支持 47 / 中性 10 / 反对 9（支持率 71%）。</p>
+      <ul style="margin:0 0 10px;padding-left:20px;color:var(--muted);font-size:12.5px;line-height:1.8">
+        <li><b>芒格（A 组，支持）</b>：「夏普 1.06 vs 0.98、回撤 -20.7% vs -27.3%——这是少蠢，不是少赚。」</li>
+        <li><b>达里奥（C 组，支持）</b>：「MA200 下方 = 趋势未确认。半速不是预测，是 humility——留一半子弹给更深的底。」</li>
+        <li><b>米内尔维尼（D 组，支持）</b>：「R 管『便不便宜』，MA200 管『趋势认不认』——两者别混为一谈。」</li>
+        <li><b>林奇（B 组，反对）</b>：「第 3 轮少赚 20 个点，V 型反转时半速是刹车。」——已如实记录为已知代价。</li>
+        <li><b>索普（G 组，支持）</b>：「0.5 在夏普-回撤前沿的膝点，0.75 起回撤恶化陡峭化。」</li>
+        <li><b>黄仁勋（H 组，支持）</b>：「系统最脆弱的是人在 -27% 时弃船。-20.7% 的剧本背得住，-27.3% 未必。」</li>
+      </ul>
+      <p style="margin:0 0 6px"><b>④ 裁定</b>：保留半速 0.5 并<b>写死冻结</b>；永久禁用「跌破就停投」（损失 2.63pct 年化只换 3.8pct 回撤改善）与「微调 0.25/0.75」（差异不显著且消耗样本外）。</p>
+      <p class="note" style="margin:0">口径注：上表为本手册权威引擎（macro_lib）结果；网站净值曲线由独立轻量引擎回算，因执行时点微差年化差约 0.67pct（19.54% vs 20.21%），不影响方向性结论。历史回测不代表未来收益。</p>
+    </div>
+  </details>
 
   <div class="card sub">
     数据口径：仅用官方价格指数 399673 与 H30269，绝不用 ETF 价格或全收益指数算 R（防口径漂移）。长期预期按 10~14% 记账；每周日看一次账户，不因 1~2 年跑输改参数；每年 1 月做一次锚点复核。<br>
