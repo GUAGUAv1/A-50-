@@ -106,7 +106,7 @@ th{color:var(--muted);font-weight:500}.note{font-size:12px;color:var(--muted);ma
     <h2>净值对比：红利全收益 / 创50全收益 / 本策略</h2>
     <div class="grid g4" id="navStats" style="margin-bottom:12px"></div>
     <div class="chartbox" style="height:360px"><canvas id="navChart"></canvas></div>
-    <div class="note">起点归一化为 100（2014-06-18）。竖线标注关键动作：<b style="color:var(--green)">定投开始 START</b> · <b style="color:var(--amber)">止盈 TP</b> · <b style="color:var(--red)">清仓 CLEAR</b>。悬停可见当日事件与定投额度。</div>
+    <div class="note" id="navFoot">起点归一化为 100（2014-06-18）。竖线标注关键动作：<b style="color:var(--green)">定投开始 START</b> · <b style="color:var(--amber)">止盈 TP</b> · <b style="color:var(--red)">清仓 CLEAR</b>。悬停可见当日事件与定投额度。</div>
   </div>
 
   <div class="card">
@@ -127,7 +127,7 @@ th{color:var(--muted);font-weight:500}.note{font-size:12px;color:var(--muted);ma
 </div>
 <script>
 const LO=0.10, HI=0.42, DATA_URL='data.json', POS_KEY='cyb50_pos_v1';
-let D=null, chart=null, lastCloseR=null;
+let D=null, chart=null, navChart=null, lastCloseR=null, liveAppended=false;
 const $=id=>document.getElementById(id);
 const fmt=(x,n=4)=>Number(x).toFixed(n);
 const cls=x=>x>0?'up':(x<0?'down':'');
@@ -220,7 +220,7 @@ function buildNav(){
     const s=C.stats[k];
     return '<div class="metric"><div class="l" style="color:'+col+'">'+nm+'</div><div class="v" style="font-size:20px">'+s.cagr+'%</div><div class="d">夏普 '+s.sharpe+' ｜ 回撤 '+s.mdd+'%</div></div>';
   }).join('');
-  new Chart($('navChart'),{type:'line',plugins:[marker],data:{
+  navChart=new Chart($('navChart'),{type:'line',plugins:[marker],data:{
     labels:C.dates.map(fmtDate),
     datasets:[
       {label:'红利全收益',data:C.div_tr,borderColor:'#1a9d5a',borderWidth:1.8,pointRadius:0,tension:.15,yAxisID:'y'},
@@ -288,14 +288,46 @@ function bindConfig(){
     a.download='position.json';a.click();URL.revokeObjectURL(a.href);
   });
 }
+function todayLabel(){
+  const b=new Date(Date.now()+8*3600*1000);
+  return (b.getUTCMonth()+1).toString().padStart(2,'0')+'-'+b.getUTCDate().toString().padStart(2,'0');
+}
+function syncCharts(r,p,q){
+  if(!D.curves||!chart||!navChart)return;
+  const lastDate=D.history[D.history.length-1][0];
+  const b=new Date(Date.now()+8*3600*1000);
+  const todayStr=b.getUTCFullYear().toString()+String(b.getUTCMonth()+1).padStart(2,'0')+String(b.getUTCDate()).padStart(2,'0');
+  if(lastDate>=todayStr)return;
+  const lab=todayLabel(), C=D.curves, last=D.history[D.history.length-1];
+  const tail=D.history.slice(-726).map(x=>x[1]);
+  const p3=pctOf(r,tail);
+  const rg=p/last[3]-1, rd=q/last[4]-1, cashDay=0.023/242;
+  const w=C.weights[C.weights.length-1]||[0.3,0.3,0.4];
+  const gLive=C.growth_tr[C.growth_tr.length-1]*(1+rg);
+  const dLive=C.div_tr[C.div_tr.length-1]*(1+rd);
+  const sLive=C.strategy[C.strategy.length-1]*(1+w[0]*rg+w[1]*rd+w[2]*cashDay);
+  const setPoint=(ch,vals)=>{
+    const n=ch.data.labels.length;
+    if(liveAppended){
+      ch.data.labels[n-1]=lab;
+      ch.data.datasets.forEach((ds,k)=>{ds.data[n-1]=vals[k];ds.pointRadius=ds.data.map((_,i)=>i===n-1?4:0);});
+    }else{
+      ch.data.labels.push(lab);
+      ch.data.datasets.forEach((ds,k)=>{ds.data.push(vals[k]);ds.pointRadius=ds.data.map((_,i)=>i===ch.data.datasets[k].data.length-1?4:0);});
+    }
+    ch.update('none');
+  };
+  setPoint(chart,[r,p3]);
+  setPoint(navChart,[dLive,gLive,sLive]);
+  liveAppended=true;
+  $('navFoot').textContent='起点 100（2014-06-18）；今日点为盘中实时推算（全收益按价格涨跌近似，策略按上日持仓权重），收盘后由 Actions 官方值替换。';
+}
 async function refresh(){
   try{
-    const [g,d]=await Promise.all([
-      jsonp('https://push2.eastmoney.com/api/qt/stock/get?secid=0.399673&fields=f43,f169,f170',''),
-      jsonp('https://push2.eastmoney.com/api/qt/stock/get?secid=2.H30269&fields=f43,f169,f170','')
-    ]);
+    const g=await jsonp('https://push2.eastmoney.com/api/qt/stock/get?secid=0.399673&fields=f43,f169,f170','');
+    const d=await jsonp('https://push2.eastmoney.com/api/qt/stock/get?secid=2.H30269&fields=f43,f169,f170','');
     const p=g.data.f43/100, q=d.data.f43/100, pc=g.data.f170/100, qc=d.data.f170/100;
-    if(p>0&&q>0) render(p/q,p,q,pc,qc,true);
+    if(p>0&&q>0){render(p/q,p,q,pc,qc,true);syncCharts(p/q,p,q);}
   }catch(e){render(D.state.P/D.state.Q,D.state.P,D.state.Q,0,0,false);}
 }
 (async()=>{

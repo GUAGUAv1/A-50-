@@ -337,7 +337,7 @@ def compute_curves(rows, tr_rows, pos):
     state, unit, used, tp, stopped = "WAIT", 0.0, 0.0, 0, False
     plan, pend = None, None
     cl = cs = c1 = c2 = c3 = cc = cca = 0
-    nav = []; events = []
+    nav = []; events = []; weights = []
     unit_user = pos["unit_amount"]; half_user = pos["half_unit_amount"]
 
     for i in range(N):
@@ -409,7 +409,9 @@ def compute_curves(rows, tr_rows, pos):
         if state == "DCA" and used >= win:
             state = "HOLD"; stopped = True
         cash *= 1 + money
-        nav.append(H * Q[i] + C * P[i] + cash)
+        v = H * Q[i] + C * P[i] + cash
+        nav.append(v)
+        weights.append([round(C * P[i] / v, 5), round(H * Q[i] / v, 5), round(cash / v, 5)])
     div_tr = [v / Q[0] * 100 for v in Q]
     growth_tr = [v / P[0] * 100 for v in P]
     strat = [v / nav[0] * 100 for v in nav]
@@ -418,6 +420,7 @@ def compute_curves(rows, tr_rows, pos):
         "div_tr": [round(x, 3) for x in div_tr],
         "growth_tr": [round(x, 3) for x in growth_tr],
         "strategy": [round(x, 3) for x in strat],
+        "weights": weights,
         "stats": {"div_tr": _stats(div_tr), "growth_tr": _stats(growth_tr), "strategy": _stats(strat)},
         "events": events,
         "dca_info": {"unit_amount": unit_user, "half_unit_amount": half_user,
