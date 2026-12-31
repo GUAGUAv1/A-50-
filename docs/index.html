@@ -182,6 +182,31 @@ th{color:var(--muted);font-weight:500}.note{font-size:12px;color:var(--muted);ma
     </div>
   </details>
 
+  <details class="card" id="cashPanel">
+    <summary style="cursor:pointer;font-weight:600">现金占比解读：为什么现在 97% 是现金？（各阶段实测 + 机制）</summary>
+    <div style="margin-top:12px">
+      <p style="margin:0 0 10px"><b>一句话</b>：这不是异常，而是「第 4 轮定投刚起步」的设计内形态——历史上每一轮 DCA 早期都是 85~98% 现金，收益在周期后段才兑现。定投期仓位从 ≈0 爬坡：全速约 0.2% 仓位/日，当前 MA200 下方半速约 0.1%/日，爬到 10% 仓位约需 5 个月，500 份铺完约 2 年。</p>
+      <p style="margin:0 0 6px"><b>各阶段实测</b>（data.json 逐日权重）：</p>
+      <table><thead><tr><th>阶段</th><th>创50</th><th>红利</th><th>现金</th></tr></thead>
+      <tbody>
+        <tr><td>第 1 轮 DCA（2015）</td><td>3.4%</td><td>2.7%</td><td><b>93.9%</b></td></tr>
+        <tr><td>第 2 轮 DCA（2017-18）</td><td>15.9%</td><td>0%</td><td><b>84.1%</b></td></tr>
+        <tr><td>HOLD 满仓（2019-2021）</td><td><b>64.0%</b></td><td>23.8%</td><td>12.1%</td></tr>
+        <tr><td>WAIT（2022 阴跌）</td><td>0%</td><td><b>100%</b></td><td>0%</td></tr>
+        <tr><td>第 3 轮 DCA（2023-24）</td><td>14.6%</td><td>0%</td><td><b>85.4%</b></td></tr>
+        <tr style="background:var(--soft)"><td><b>第 4 轮 DCA（现在）</b></td><td>1.5%</td><td>0%</td><td><b>98.5%</b></td></tr>
+      </tbody></table>
+      <p class="note" style="margin:6px 0 12px">现金高只发生在 DCA 爬坡期：HOLD 满仓阶段现金仅 12%，WAIT 阶段现金为 0%（全在红利吃股息）。全周期平均现金 44.4%、平均创50 敞口 27.4%——这正是全周期波动仅 16.8%、回撤 -20.7%（对比创50 -74.6%）的来源。</p>
+      <p style="margin:0 0 6px"><b>为什么刻意慢买</b>：</p>
+      <ul style="margin:0 0 10px;padding-left:20px;color:var(--muted);font-size:12.5px;line-height:1.8">
+        <li>信号日后市场往往继续跌：4/4 轮 START 后红利腿继续下跌，第 1 年策略仅 +4.5% / +2.2% / +0.9%，收益到第 3 年才兑现——慢买让后面的钱在更低位置成交；</li>
+        <li>「现金换资产」实测翻车：定投期现金改成股票资产，年化从 18.4% 掉到 8.1%；</li>
+        <li>现金自己也在赚钱：511880 货基 2.3%，全周期平均 44.4% 现金每年白送约 1.0pct，并让几何复利不被大回撤打断。</li>
+      </ul>
+      <p class="note" style="margin:0">预期锚：定投早期账户大部分时间是 90%+ 现金 + 小幅浮亏，这是「前两年熬、第三年收」剧本的第一页；唯一正确动作是每天照打卡表买 500 元。段永平：「现金不是闲置，是期权。」马克斯：「R 在 27% 分位、你已经开始买了——用 500 份把『抄底』摊成『区域』。」历史回测不代表未来收益。</p>
+    </div>
+  </details>
+
   <div class="card sub">
     数据口径：仅用官方价格指数 399673 与 H30269，绝不用 ETF 价格或全收益指数算 R（防口径漂移）。长期预期按 10~14% 记账；每周日看一次账户，不因 1~2 年跑输改参数；每年 1 月做一次锚点复核。<br>
     现金池（O-4）：只放 511880 银华日利或 1 天期逆回购；分层预案 O-7 暂不启用（启用条件：短融/存单收益率稳定高于货基 0.5pct，届时 T+0 层≥5万放 511880、闲置层≤现金池 70% 放 511360 短融，禁长久期债券ETF，信号日无条件卖债）。<br>
