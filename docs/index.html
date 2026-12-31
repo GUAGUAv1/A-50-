@@ -103,6 +103,19 @@ th{color:var(--muted);font-weight:500}.note{font-size:12px;color:var(--muted);ma
   </div>
 
   <div class="card">
+    <h2>净值对比：红利全收益 / 创50全收益 / 本策略</h2>
+    <div class="grid g4" id="navStats" style="margin-bottom:12px"></div>
+    <div class="chartbox" style="height:360px"><canvas id="navChart"></canvas></div>
+    <div class="note">起点归一化为 100（2014-06-18）。竖线标注关键动作：<b style="color:var(--green)">定投开始 START</b> · <b style="color:var(--amber)">止盈 TP</b> · <b style="color:var(--red)">清仓 CLEAR</b>。悬停可见当日事件与定投额度。</div>
+  </div>
+
+  <div class="card">
+    <h2>关键信号与每期定投额度</h2>
+    <div class="sub" id="dcaPlan" style="margin-bottom:10px">--</div>
+    <table><thead><tr><th>日期</th><th>动作</th><th>触发 R</th><th>操作与定投额度</th></tr></thead><tbody id="evTbl"></tbody></table>
+  </div>
+
+  <div class="card">
     <h2>近 20 个交易日明细</h2>
     <table><thead><tr><th>日期</th><th>创50</th><th>红利低波</th><th>比值 R</th><th>日变动</th><th>3年分位</th></tr></thead><tbody id="tbl"></tbody></table>
   </div>
@@ -181,6 +194,51 @@ function buildChart(){
       plugins:{legend:{display:true,position:'top'}},
       scales:{x:{ticks:{maxTicksLimit:8}},y:{position:'left',min:LO,max:HI,title:{display:true,text:'比值 R'}},y1:{position:'right',min:0,max:100,grid:{display:false},title:{display:true,text:'分位 %'}}}}});
 }
+function fmtDate(d){return d.slice(0,4)+'-'+d.slice(4,6)+'-'+d.slice(6,8);}
+function buildNav(){
+  const C=D.curves; if(!C)return;
+  const evs=C.events||[], idx={};
+  evs.forEach(e=>{idx[e.date]=e;});
+  const colorOf=a=>a==='START'?'#1a9d5a':(a==='CLEAR'?'#d93026':(a.startsWith('TP')?'#c47b00':'#9aa0a6'));
+  const marker={id:'evMark',afterDatasetsDraw(ch){
+    const x=ch.scales.x, ctx=ch.ctx, top=ch.chartArea.top, bot=ch.chartArea.bottom;
+    evs.forEach(e=>{
+      const xi=x.getPixelForValue(fmtDate(e.date));
+      if(xi==null||xi<ch.chartArea.left||xi>ch.chartArea.right)return;
+      ctx.save();ctx.strokeStyle=colorOf(e.action);ctx.globalAlpha=.55;
+      ctx.setLineDash([3,3]);ctx.lineWidth=1;
+      ctx.beginPath();ctx.moveTo(xi,top);ctx.lineTo(xi,bot);ctx.stroke();
+      if(e.action==='START'||e.action==='CLEAR'){
+        ctx.setLineDash([]);ctx.globalAlpha=1;ctx.fillStyle=colorOf(e.action);
+        ctx.beginPath();ctx.arc(xi,top+6,3.5,0,Math.PI*2);ctx.fill();
+      }
+      ctx.restore();
+    });
+  }};
+  const stats=[['红利低波全收益','div_tr','#1a9d5a'],['创50全收益','growth_tr','#245bdb'],['本策略 v2.2','strategy','#d93026']];
+  $('navStats').innerHTML=stats.map(([nm,k,col])=>{
+    const s=C.stats[k];
+    return '<div class="metric"><div class="l" style="color:'+col+'">'+nm+'</div><div class="v" style="font-size:20px">'+s.cagr+'%</div><div class="d">夏普 '+s.sharpe+' ｜ 回撤 '+s.mdd+'%</div></div>';
+  }).join('');
+  new Chart($('navChart'),{type:'line',plugins:[marker],data:{
+    labels:C.dates.map(fmtDate),
+    datasets:[
+      {label:'红利全收益',data:C.div_tr,borderColor:'#1a9d5a',borderWidth:1.8,pointRadius:0,tension:.15,yAxisID:'y'},
+      {label:'创50全收益',data:C.growth_tr,borderColor:'#245bdb',borderWidth:1.8,pointRadius:0,tension:.15,yAxisID:'y'},
+      {label:'本策略 v2.2',data:C.strategy,borderColor:'#d93026',borderWidth:2.6,pointRadius:0,tension:.15,yAxisID:'y'}
+    ]},options:{responsive:true,maintainAspectRatio:false,interaction:{mode:'index',intersect:false},
+      plugins:{legend:{display:true,position:'top'},tooltip:{callbacks:{afterTitle:items=>{
+        const d=C.dates[items[0].dataIndex], e=idx[d];
+        return e?('\n【'+e.action+' · R '+e.R+'】'+e.note):'';
+      }}}},
+      scales:{x:{ticks:{maxTicksLimit:8}},y:{title:{display:true,text:'归一化净值（起点=100）'},type:'linear'}}}});
+  const di=C.dca_info||{}, p=effPos();
+  $('dcaPlan').textContent='当前定投计划：共 '+p.dca_win+' 份 ｜ 每份 '+p.unit_amount+' 元（半速 '+p.half_unit_amount+' 元）｜ 已投 '+p.used+' 份 ｜ 策略资金 '+p.capital.toLocaleString('zh-CN')+' 元。历史动作按当时阈值触发，额度按当前配置显示。';
+  $('evTbl').innerHTML=evs.slice().reverse().map(e=>{
+    const col=colorOf(e.action);
+    return '<tr><td>'+fmtDate(e.date)+'</td><td style="color:'+col+';font-weight:600">'+e.action+'</td><td>'+fmt(e.R)+'</td><td style="text-align:left">'+e.note+'</td></tr>';
+  }).join('');
+}
 function buildTable(){
   const h=D.history.slice(-20).reverse();
   $('tbl').innerHTML=h.map((x,i)=>{
@@ -244,7 +302,7 @@ async function refresh(){
   D=await (await fetch(DATA_URL)).json();
   lastCloseR=D.state.R;
   $('updated').textContent='官方数据截止 '+D.date.slice(0,4)+'-'+D.date.slice(4,6)+'-'+D.date.slice(6,8)+' ｜ 生成于 '+D.updated_at;
-  buildTherm();buildChart();buildTable();buildOps();bindConfig();
+  buildTherm();buildChart();buildNav();buildTable();buildOps();bindConfig();
   render(D.state.P/D.state.Q,D.state.P,D.state.Q,0,0,false);
   refresh();
   setInterval(()=>{if(isSession())refresh();},30000);

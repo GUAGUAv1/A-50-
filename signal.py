@@ -31,6 +31,8 @@ EM_URL = ("https://push2his.eastmoney.com/api/qt/stock/kline/get"
           "&klt=101&fqt=0&beg={beg}&end=20500101")
 CSI_URL = ("https://www.csindex.com.cn/csindex-home/perf/index-perf"
            "?indexCode={code}&startDate={beg}&endDate={end}")
+CNI_URL = ("https://www.cnindex.com.cn/market/market/getIndexDailyDataWithDataFormat"
+           "?indexCode=CN2673&startDate={beg}&endDate={end}&frequency=day")
 
 
 def http_json(url):
@@ -44,7 +46,7 @@ def today_bj():
 
 
 def fetch_day(day_str):
-    """取指定自然日(YYYYMMDD)两条腿的收盘价；任一条腿未出则返回 None。"""
+    """取指定自然日(YYYYMMDD)价格与全收益共四条指数的收盘价。"""
     beg = (datetime.strptime(day_str, "%Y%m%d") - timedelta(days=12)).strftime("%Y%m%d")
     em = http_json(EM_URL.format(code=CFG["growth_index"], beg=beg))
     pg = {}
@@ -53,7 +55,14 @@ def fetch_day(day_str):
         pg[d.replace("-", "")] = float(c)
     csi = http_json(CSI_URL.format(code=CFG["div_index"], beg=beg, end=day_str))
     pd = {r["tradeDate"]: float(r["close"]) for r in csi.get("data", [])}
-    return pg, pd
+    csi_tr = http_json(CSI_URL.format(code="H20269", beg=beg, end=day_str))
+    qtr = {r["tradeDate"]: float(r["close"]) for r in csi_tr.get("data", [])}
+    # CNI_URL 的日期格式带横杠
+    cni = http_json(CNI_URL.format(
+        beg=(datetime.strptime(day_str, "%Y%m%d") - timedelta(days=12)).strftime("%Y-%m-%d"),
+        end=datetime.strptime(day_str, "%Y%m%d").strftime("%Y-%m-%d")))
+    ptr = {r[0].replace("-", ""): float(r[5]) for r in cni.get("data", {}).get("data", [])}
+    return pg, pd, ptr, qtr
 
 
 def load_prices():
@@ -75,20 +84,20 @@ def append_daily(rows):
         return rows, "今日数据已入库或尚未到新交易日"
     retries = int(CFG["fetch_retries"])
     interval = int(CFG["fetch_interval_sec"])
-    pg = pd = {}
+    pg = pd = ptr = qtr = {}
     for k in range(retries):
         try:
-            pg, pd = fetch_day(day_str)
-            if day_str in pg and day_str in pd:
+            pg, pd, ptr, qtr = fetch_day(day_str)
+            if all(day_str in x for x in (pg, pd, ptr, qtr)):
                 break
         except Exception as e:
             print("第 %d 次抓取失败: %s" % (k + 1, e), flush=True)
         if k < retries - 1:
             time.sleep(interval)
-    if day_str not in pg or day_str not in pd:
-        return rows, "ALERT: 截至 %s 官方指数未发布今日收盘（399673=%s, H30269=%s），请手动核对，本日不发操作指令" % (
+    if not all(day_str in x for x in (pg, pd, ptr, qtr)):
+        return rows, "ALERT: 截至 %s 官方指数未发布今日收盘（399673=%s, H30269=%s, CN2673=%s, H20269=%s），请手动核对，本日不发操作指令" % (
             datetime.now(timezone(timedelta(hours=8))).strftime("%H:%M"),
-            pg.get(day_str), pd.get(day_str))
+            pg.get(day_str), pd.get(day_str), ptr.get(day_str), qtr.get(day_str))
     # 数据 sanity check：防口径跳变
     prev_g, prev_d = rows[last]
     dg = pg[day_str] / prev_g - 1
@@ -102,7 +111,25 @@ def append_daily(rows):
         w.writerow(["date", "close_growth", "close_div"])
         for d in sorted(rows):
             w.writerow([d, rows[d][0], rows[d][1]])
+    tr_path = BASE / "data" / "tr_prices.csv"
+    tr_rows = load_tr_prices()
+    tr_rows[day_str] = (ptr[day_str], qtr[day_str])
+    with open(tr_path, "w", newline="", encoding="utf-8") as f:
+        w = csv.writer(f)
+        w.writerow(["date", "close_growth_tr", "close_div_tr"])
+        for d in sorted(tr_rows):
+            w.writerow([d, tr_rows[d][0], tr_rows[d][1]])
     return rows, "OK"
+
+
+def load_tr_prices():
+    out = {}
+    path = BASE / "data" / "tr_prices.csv"
+    if path.exists():
+        with open(path, encoding="utf-8") as f:
+            for r in csv.DictReader(f):
+                out[r["date"]] = (float(r["close_growth_tr"]), float(r["close_div_tr"]))
+    return out
 
 
 def ma_of(arr, w):
@@ -275,6 +302,130 @@ def instruction(st, pos=None):
     return lines
 
 
+def _stats(nav):
+    import math, statistics
+    n = len(nav)
+    cagr = (nav[-1] / nav[0]) ** (242 / n) - 1
+    rets = [nav[i] / nav[i - 1] - 1 for i in range(1, n)]
+    sd = statistics.pstdev(rets) if len(rets) > 2 else 1e-9
+    sharpe = (sum(rets) / len(rets) - 0.02 / 242) / sd * math.sqrt(242)
+    peak = nav[0]; mdd = 0.0
+    for v in nav:
+        peak = max(peak, v); mdd = min(mdd, v / peak - 1)
+    return dict(cagr=round(cagr * 100, 2), sharpe=round(sharpe, 2), mdd=round(mdd * 100, 2))
+
+
+def compute_curves(rows, tr_rows, pos):
+    """回算三条净值线（红利全收益 / 创50全收益 / 本策略）与关键信号事件。
+
+    策略口径与 tr_retest.py 的 (d) 混合口径一致：信号=价格比值 R，盈亏=全收益指数，
+    cost=0，exec_lag=1，cash 年化 2.3%。起始归一化为 100。
+    """
+    dates = sorted(set(rows) & set(tr_rows))
+    N = len(dates)
+    Pp = [rows[d][0] for d in dates]; Qp = [rows[d][1] for d in dates]
+    P = [tr_rows[d][0] for d in dates]; Q = [tr_rows[d][1] for d in dates]
+    R = [a / b for a, b in zip(Pp, Qp)]
+    maP = ma_of(Pp, CFG["ma_len"])
+    e, stop = CFG["p_entry"], CFG["p_stop"]
+    t1, t2, t3 = CFG["p_tp1"], CFG["p_tp2"], CFG["p_tp3"]
+    pc, pca, confirm = CFG["p_clear"], CFG["p_clear_all"], CFG["confirm"]
+    win, def_days, pause_frac = CFG["dca_win"], CFG["def_scale_in"], CFG["pause_frac"]
+    money = (1.023) ** (1 / 242) - 1
+    start_cap = 1_000_000.0
+    H, C, cash = start_cap / Q[0], 0.0, 0.0
+    state, unit, used, tp, stopped = "WAIT", 0.0, 0.0, 0, False
+    plan, pend = None, None
+    cl = cs = c1 = c2 = c3 = cc = cca = 0
+    nav = []; events = []
+    unit_user = pos["unit_amount"]; half_user = pos["half_unit_amount"]
+
+    for i in range(N):
+        s = R[i]; skip_dca = False
+        if pend:
+            for act, _ in pend:
+                if act == "START":
+                    cash += H * Q[i]; H = 0.0; plan = None
+                    unit = cash / win
+                    amt = min(unit, cash); C += amt / P[i]; cash -= amt
+                    used = 1.0; state = "DCA"; tp = 0; stopped = False; skip_dca = True
+                    note = "定投开始：卖光红利，买 1 份 %d 元 %s；计划 %d 份、半速 %d 元" % (
+                        unit_user, CFG["growth_etf"], win, half_user)
+                elif act == "STOP":
+                    state = "HOLD"; stopped = True; note = "停投：持有不动，等待跌回 %.3f 恢复" % e
+                elif act == "RESUME":
+                    state = "DCA"; stopped = False; note = "恢复定投：每份 %d 元（半速 %d 元）" % (unit_user, half_user)
+                elif act in ("TP1", "TP2", "TP3"):
+                    nxt = int(act[2])
+                    if C > 0:
+                        sell = C / 3.0; pr = sell * P[i]; C -= sell; H += pr / Q[i]
+                    tp = max(tp, nxt); state = "HOLD"; stopped = True
+                    note = "止盈第 %d 档：卖 1/3 创50 换红利" % nxt
+                elif act == "CLEAR":
+                    cash += C * P[i]; C = 0.0; plan = {"days": def_days}
+                    state = "WAIT"; tp = 0; stopped = False; used = 0.0
+                    note = "清仓：卖光剩余创50，分 %d 日买回红利" % def_days
+                else:
+                    continue
+                events.append(dict(date=dates[i], action=act, R=round(s, 4),
+                                   used=round(used, 1), note=note))
+            pend = None
+        cl = cl + 1 if s < e else 0
+        cs = cs + 1 if s > stop else 0
+        c1 = c1 + 1 if s > t1 else 0
+        c2 = c2 + 1 if s > t2 else 0
+        c3 = c3 + 1 if s > t3 else 0
+        cc = cc + 1 if s < pc else 0
+        cca = cca + 1 if s < pca else 0
+        if plan and plan["days"] > 0:
+            amt = min(cash / plan["days"], cash); H += amt / Q[i]; cash -= amt
+            plan["days"] -= 1
+            if plan["days"] == 0: plan = None
+        actions = []
+        if state == "WAIT" and cl >= confirm:
+            actions.append(("START", s)); cl = 0
+        elif state == "DCA" and cs >= confirm:
+            actions.append(("STOP", s)); cs = 0
+        elif state == "HOLD" and stopped and tp == 0 and cl >= confirm and used < win:
+            actions.append(("RESUME", s)); cl = 0
+        tp_now = tp
+        if state in ("DCA", "HOLD") and tp_now < 3:
+            fired = False
+            for cond, nxt, lab in [(c1 >= confirm, 1, "TP1"), (c2 >= confirm, 2, "TP2"), (c3 >= confirm, 3, "TP3")]:
+                if cond and tp_now < nxt:
+                    actions.append((lab, s)); tp_now = nxt; fired = True
+            if fired:
+                tp = tp_now; state = "HOLD"; stopped = True; c1 = c2 = c3 = 0
+        clear_hit = (cca >= confirm) if (tp >= 3 and pca is not None) else (cc >= confirm)
+        if tp >= 1 and clear_hit:
+            actions = [a for a in actions if not a[0].startswith("TP")]
+            actions.append(("CLEAR", s))
+        if actions: pend = actions
+        if state == "DCA" and not pend and not skip_dca and used < win and s <= stop and not plan:
+            frac = pause_frac if (maP[i] is not None and Pp[i] < maP[i]) else 1.0
+            amt = unit * frac
+            if cash >= amt and amt > 0:
+                C += amt / P[i]; cash -= amt; used += frac
+        if state == "DCA" and used >= win:
+            state = "HOLD"; stopped = True
+        cash *= 1 + money
+        nav.append(H * Q[i] + C * P[i] + cash)
+    div_tr = [v / Q[0] * 100 for v in Q]
+    growth_tr = [v / P[0] * 100 for v in P]
+    strat = [v / nav[0] * 100 for v in nav]
+    return {
+        "dates": dates,
+        "div_tr": [round(x, 3) for x in div_tr],
+        "growth_tr": [round(x, 3) for x in growth_tr],
+        "strategy": [round(x, 3) for x in strat],
+        "stats": {"div_tr": _stats(div_tr), "growth_tr": _stats(growth_tr), "strategy": _stats(strat)},
+        "events": events,
+        "dca_info": {"unit_amount": unit_user, "half_unit_amount": half_user,
+                     "dca_win": pos["dca_win"], "capital": pos["capital"],
+                     "used": pos["used"] if pos["used"] is not None else 0},
+    }
+
+
 def write_site_data(rows, st, ops, now, pos=None):
     """生成静态仪表盘数据（docs/data.json），供 GitHub Pages 前端实时叠加行情使用。"""
     dates = sorted(rows)
@@ -296,6 +447,7 @@ def write_site_data(rows, st, ops, now, pos=None):
                   "P": st["P"], "Q": st["Q"], "ma200": st["ma200"]},
         "instruction": ops,
         "position": pos,
+        "curves": compute_curves(rows, load_tr_prices(), pos),
         "history": hist,
     }
     out = BASE / "docs" / "data.json"
