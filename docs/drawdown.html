@@ -245,6 +245,12 @@ SER.forEach(s=>EP[s.key] = EP[s.key].filter(e=>e.total>=2));
 const EV = {};
 RAW.events.forEach(e=>EV[e.date]=e);
 const W = RAW.weights;
+const pct = v => (v>=0?'+':'')+v.toFixed(1)+'%';
+const ROUNDS = (RAW.rounds||[]).map(b=>{
+  const i0=dtIndex(b.s), i1=b.e?dtIndex(b.e):N-1, lr={};
+  if(i0>=0&&i1>=0) SER.forEach(s=>{ lr[s.key]=(NAV[s.key][i1]/NAV[s.key][i0]-1)*100; });
+  return {n:b.n, s:b.s, e:b.e, ongoing:!b.e, ret:b.ret, lr};
+});
 
 let view = [0, N-1];
 let focus = 'strategy';
@@ -489,7 +495,7 @@ function render2(){
   const yMin=Math.floor((lo-(hi-lo)*0.08)/step)*step, yMax=Math.ceil((hi+(hi-lo)*0.08)/step)*step;
   const yOf=v=>PAD.T+(yMax-v)/(yMax-yMin)*(h-PAD.B-PAD.T);
   drawXAxis(2,w,h,g); drawHighlight(2,w,h,g);
-  (RAW.rounds||[]).forEach(b=>{
+  ROUNDS.forEach(b=>{
     const i0=dtIndex(b.s), i1=b.e?dtIndex(b.e):N-1;
     if(i0<0||i1<0||i1<view[0]||i0>view[1]) return;
     const x1=xOf(Math.max(i0,view[0]),w), x2=xOf(Math.min(i1,view[1]),w);
@@ -498,10 +504,18 @@ function render2(){
     g.strokeStyle='rgba('+col+',.5)';g.setLineDash([4,3]);g.lineWidth=1;
     [i0,i1].forEach(i=>{if(i>=view[0]&&i<=view[1]){const px=xOf(i,w);g.beginPath();g.moveTo(px,PAD.T);g.lineTo(px,h-PAD.B);g.stroke();}});
     g.setLineDash([]);
-    if(x2-x1>90){
-      g.font='bold 10.5px sans-serif';g.textAlign='center';g.textBaseline='top';
-      g.fillStyle='rgb('+col+')';
-      g.fillText('第'+b.n+'轮 '+(b.ret>=0?'+':'')+b.ret.toFixed(1)+'%',(x1+x2)/2,PAD.T+2);
+    g.textAlign='center';g.textBaseline='top';
+    if(x2-x1>150){
+      g.font='bold 10.5px sans-serif';g.fillStyle='rgb('+col+')';
+      g.fillText('第'+b.n+'轮'+(b.ongoing?'（进行中）':'')+' ｜ 本策略 '+pct(b.lr.strategy),(x1+x2)/2,PAD.T+2);
+      g.font='9.5px sans-serif';
+      g.fillStyle=SER[1].color;
+      g.fillText('红利全收益 '+pct(b.lr.div_tr),(x1+x2)/2,PAD.T+15);
+      g.fillStyle=SER[2].color;
+      g.fillText('创50全收益 '+pct(b.lr.growth_tr),(x1+x2)/2,PAD.T+27);
+    } else if(x2-x1>60){
+      g.font='bold 10.5px sans-serif';g.fillStyle='rgb('+col+')';
+      g.fillText('第'+b.n+'轮 '+pct(b.ret),(x1+x2)/2,PAD.T+2);
     }
   });
   g.font='11px sans-serif';g.textAlign='right';g.textBaseline='middle';g.fillStyle='#475467';
@@ -619,6 +633,11 @@ function tipHtml(i){
   });
   h+='<div class="hr"></div><div class="k">自基准 '+dstr(baseI)+'</div>';
   SER.forEach(s=>{ const v=REB[s.key][i]; h+='<div class="row"><span><span style="color:'+s.color+'">●</span> '+s.name+'</span><span>'+(v>=100?'+':'')+(v-100).toFixed(1)+'%</span></div>'; });
+  const rd=ROUNDS.find(r=>{const a=dtIndex(r.s), z=r.e?dtIndex(r.e):N-1; return a>=0&&i>=a&&i<=z;});
+  if(rd){
+    h+='<div class="hr"></div><div class="k">第'+rd.n+'轮区间收益'+(rd.ongoing?'（进行中）':'（'+dstr(dtIndex(rd.s))+' ~ '+dstr(dtIndex(rd.e))+'）')+'</div>';
+    SER.forEach(s=>{ h+='<div class="row"><span><span style="color:'+s.color+'">●</span> '+s.name+'</span><span>'+pct(rd.lr[s.key]||0)+'</span></div>'; });
+  }
   if(wgt) h+='<div class="hr"></div><div class="row"><span class="k">策略持仓</span><span>创50 '+(wgt[0]*100).toFixed(1)+'% / 红利 '+(wgt[1]*100).toFixed(1)+'% / 现金 '+(wgt[2]*100).toFixed(1)+'%</span></div>';
   if(ev) h+='<div class="hr"></div><div><span class="tag '+ev.action+'">'+ev.action+'</span> '+ev.note.replace(/</g,'&lt;')+'</div>';
   if(lockEp) h+='<div class="hr"></div><div class="k">锁定阶段：'+dstr(lockEp.s)+' 起，回撤 '+(lockEp.dd*100).toFixed(2)+'%，水下 '+lockEp.total+' 日'+(lockEp.ongoing?'（未修复）':'，'+dstr(lockEp.e)+' 修复')+'</div>';
