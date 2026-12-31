@@ -48,9 +48,9 @@
   .layout-side .charts{display:grid;grid-template-columns:1fr 1fr;gap:12px}
   .layout-side .chartbox{height:360px}
   .layout-tabs .charts{display:block}
-  .layout-tabs .card[data-pane="1"]{display:none}
-  .layout-tabs.tab2 .card[data-pane="0"]{display:none}
-  .layout-tabs.tab2 .card[data-pane="1"]{display:block}
+  .layout-tabs .card[data-pane]{display:none}
+  .layout-tabs .card[data-pane].on{display:block}
+  .layout-side .card[data-pane="2"]{grid-column:1/-1}
   .navbox{height:64px;border-top:1px solid var(--line);margin-top:8px;padding-top:6px}
   .navbox .navtitle{font-size:11px;color:var(--sub);margin-bottom:2px;display:flex;justify-content:space-between}
   .tables{display:grid;grid-template-columns:1fr 1fr;gap:12px}
@@ -94,6 +94,24 @@
       <button class="preset" data-y="dca">当前定投轮</button>
     </div>
     <div class="group">
+      <span class="lbl">净值基准</span>
+      <select id="baseSel" style="font:inherit;font-size:12px;padding:4px 6px;border:1px solid var(--line);border-radius:6px;background:#fff">
+        <option value="0">2014-06-18 全期</option>
+        <option value="20190102">2019 年起</option>
+        <option value="20200102">2020 年起</option>
+        <option value="20210104">2021 年起</option>
+        <option value="20220104">2022 年起</option>
+        <option value="20230103">2023 年起</option>
+        <option value="20240102">2024 年起</option>
+        <option value="20250102">2025 年起</option>
+        <option value="20260101">2026 年起</option>
+        <option value="20261123">当前定投轮</option>
+      </select>
+      <input type="date" id="baseStart" min="2014-06-18" title="任意起点：归一=100 并自动缩放" style="font:inherit;font-size:12px;padding:3px 4px;border:1px solid var(--line);border-radius:6px">
+      <span class="lbl">→</span>
+      <input type="date" id="baseEnd" min="2014-06-18" title="任意终点：窗口右边界" style="font:inherit;font-size:12px;padding:3px 4px;border:1px solid var(--line);border-radius:6px">
+    </div>
+    <div class="group">
       <span class="lbl">拖动</span>
       <button id="modeBrush" class="on">框选缩放</button>
       <button id="modePan">平移</button>
@@ -107,6 +125,7 @@
     <div class="group" id="tabBtns" style="display:none">
       <button id="tab0" class="on">回撤幅度</button>
       <button id="tab1">修复时间</button>
+      <button id="tab2">净值对比</button>
     </div>
   </div>
 
@@ -138,6 +157,15 @@
           <canvas id="cv1"></canvas><div class="brush" id="brush1"></div><div class="tip" id="tip1"></div>
         </div>
       </div>
+      <div class="card" data-pane="2" id="card2">
+        <h2>③ 净值对比 <span class="meta" style="font-weight:400">红利全收益 / 创50全收益 / 本策略 · 基准起点归一 = 100</span>
+          <span class="legend" id="legend2"></span>
+        </h2>
+        <p class="desc" id="navDesc">--</p>
+        <div class="chartbox" id="box2">
+          <canvas id="cv2"></canvas><div class="brush" id="brush2"></div><div class="tip" id="tip2"></div>
+        </div>
+      </div>
     </div>
   </div>
 
@@ -158,7 +186,7 @@
 
   <p class="hint">
     操作说明：滚轮以光标为中心缩放；在图上拖动可<strong>框选区间</strong>或<strong>平移</strong>；底部缩略条可快速定位；两图共享同一时间窗口与十字光标，坐标、刻度和提示信息随缩放实时重算。
-    数据来自 <code>data.json</code>（每日 15:40 自动更新，与本页实时同步）（399673 ÷ 官方 H30269 价格指数算信号，盈亏按全收益口径回算）。
+    数据来自 <code>data.json</code>（每日 15:40 自动更新，与本页实时同步）。「净值对比」卡支持<b>任意起点与终点</b>：预设年份或自选日期，起点归一=100 并自动缩放到该区间，终点即时截断窗口。（399673 ÷ 官方 H30269 价格指数算信号，盈亏按全收益口径回算）。
     仅供研究参考，不构成投资建议；下单由你手动执行。
   </p>
 </div>
@@ -217,9 +245,11 @@ let focus = 'strategy';
 let hidden = new Set();
 let hoverI = null, lockEp = null, activeTip = null;
 let mode = 'brush', layout = 'stack', activeTab = 0;
+let baseI = 0;
+const REB = {};
 
 const $ = id => document.getElementById(id);
-const cv = [$('cv0'), $('cv1')], box = [$('box0'), $('box1')], tip = [$('tip0'), $('tip1')], brush = [$('brush0'), $('brush1')];
+const cv = [$('cv0'), $('cv1'), $('cv2')], box = [$('box0'), $('box1'), $('box2')], tip = [$('tip0'), $('tip1'), $('tip2')], brush = [$('brush0'), $('brush1'), $('brush2')];
 const ctx = cv.map(c=>c.getContext('2d'));
 const navCv = $('navCanvas'), navCtx = navCv.getContext('2d');
 
@@ -262,6 +292,18 @@ function zoomAt(idx, factor){
 }
 function resetView(){view=[0,N-1];lockEp=null;render();}
 function panBy(di){setView(view[0]+di, view[1]+di);}
+function idxAtOrAfter(ymd){for(let i=0;i<N;i++) if(DATES[i]>=ymd) return i; return N-1;}
+function idxAtOrBefore(ymd){for(let i=N-1;i>=0;i--) if(DATES[i]<=ymd) return i; return 0;}
+function setBase(i, zoomToBase){
+  baseI = clamp(Math.round(i), 0, N-1);
+  SER.forEach(s=>{ const b=NAV[s.key][baseI]; REB[s.key]=NAV[s.key].map(v=>v/b*100); });
+  if(zoomToBase) setView(baseI, N-1);
+  const d=DATES[baseI];
+  const preset=['20140618','20190102','20200102','20210104','20220104','20230103','20240102','20250102','20260101','20261123'];
+  $('baseSel').value = preset.includes(d) ? (d==='20140618'?'0':d) : '';
+  $('baseStart').value = d.slice(0,4)+'-'+d.slice(4,6)+'-'+d.slice(6,8);
+  render();
+}
 
 function xTicks(w){
   const span = view[1]-view[0];
@@ -418,6 +460,42 @@ function render1(){
   });
   drawCross(1,w,h,g,yOf,'uw');
 }
+function render2(){
+  const {w,h}=SZ[2], g=ctx[2]; g.clearRect(0,0,w,h);
+  let lo=Infinity, hi=-Infinity;
+  for(const s of SER) if(!hidden.has(s.key))
+    for(let i=view[0];i<=view[1];i++){ const v=REB[s.key][i]; if(v<lo)lo=v; if(v>hi)hi=v; }
+  if(!isFinite(lo)){ lo=90; hi=110; }
+  lo=Math.min(lo,100); hi=Math.max(hi,100);
+  const step=niceStep(Math.max((hi-lo)/4.2, 0.5));
+  const yMin=Math.floor((lo-(hi-lo)*0.08)/step)*step, yMax=Math.ceil((hi+(hi-lo)*0.08)/step)*step;
+  const yOf=v=>PAD.T+(yMax-v)/(yMax-yMin)*(h-PAD.B-PAD.T);
+  drawXAxis(2,w,h,g); drawHighlight(2,w,h,g);
+  g.font='11px sans-serif';g.textAlign='right';g.textBaseline='middle';g.fillStyle='#667085';
+  for(let v=yMin; v<=yMax+step*1e-9; v+=step){
+    const y=yOf(v), isBase=Math.abs(v-100)<step*1e-6;
+    g.strokeStyle=isBase?'#b9c6d8':'#eef1f5';g.lineWidth=isBase?1.3:1;
+    g.beginPath();g.moveTo(PAD.L,y);g.lineTo(w-PAD.R,y);g.stroke();
+    g.fillText(v.toFixed(step<1?1:0), PAD.L-8, y);
+  }
+  drawEvents(2,w,h,g);
+  const order=[...SER].sort((a,b)=>a.key==='strategy'?1:b.key==='strategy'?-1:0);
+  order.forEach(s=>{
+    if(hidden.has(s.key)) return;
+    const arr=REB[s.key];
+    g.beginPath();
+    for(let i=view[0];i<=view[1];i++){
+      const x=xOf(i,w), y=yOf(arr[i]);
+      i===view[0]?g.moveTo(x,y):g.lineTo(x,y);
+    }
+    g.strokeStyle=s.color;g.lineWidth=s.key===focus?2.1:1.35;
+    g.globalAlpha=s.key===focus?1:0.72;g.stroke();g.globalAlpha=1;
+  });
+  drawCross(2,w,h,g,yOf,'nav');
+  const asof=view[1];
+  $('navDesc').innerHTML='基准起点 <b>'+dstr(baseI)+'</b>（=100）｜ 截至 <b>'+dstr(asof)+'</b>：'+
+    SER.map(s=>{const v=REB[s.key][asof];return '<b style="color:'+s.color+'">'+s.name+' '+(v>=100?'+':'')+(v-100).toFixed(1)+'%</b>';}).join(' · ');
+}
 function drawCross(k,w,h,g,yOf,mode_){
   if(hoverI===null || hoverI<view[0] || hoverI>view[1]) return;
   const x=xOf(hoverI,w);
@@ -429,6 +507,8 @@ function drawCross(k,w,h,g,yOf,mode_){
   };
   if(mode_==='dd'){
     SER.forEach(s=>{if(!hidden.has(s.key)) drawDot(yOf(DD[s.key][hoverI]),s.color);});
+  } else if(mode_==='nav'){
+    SER.forEach(s=>{if(!hidden.has(s.key)) drawDot(yOf(REB[s.key][hoverI]),s.color);});
   } else {
     drawDot(yOf(UW[focus][hoverI]), SER.find(s=>s.key===focus).color);
   }
@@ -451,9 +531,9 @@ function renderNav(){
   $('navRange').textContent=dstr(view[0])+' ~ '+dstr(view[1])+'（'+(view[1]-view[0]+1)+' 个交易日）';
 }
 function render(){
-  SZ=[sizeCanvas(cv[0],box[0]), sizeCanvas(cv[1],box[1])];
+  SZ=[sizeCanvas(cv[0],box[0]), sizeCanvas(cv[1],box[1]), sizeCanvas(cv[2],box[2])];
   SZNAV=sizeCanvas(navCv, navCv.parentElement);
-  render0();render1();renderNav();
+  render0();render1();render2();renderNav();
   buildLegends();updateReadout();updateTables();updateTips();
 }
 function updateReadout(){
@@ -497,6 +577,8 @@ function tipHtml(i){
   SER.forEach(s=>{
     h+='<div class="row"><span><span style="color:'+s.color+'">●</span> '+s.name+'</span><span>'+(DD[s.key][i]*100).toFixed(2)+'% · 水下'+UW[s.key][i]+'日</span></div>';
   });
+  h+='<div class="hr"></div><div class="k">自基准 '+dstr(baseI)+'</div>';
+  SER.forEach(s=>{ const v=REB[s.key][i]; h+='<div class="row"><span>'+s.name+'</span><span>'+(v>=100?'+':'')+(v-100).toFixed(1)+'%</span></div>'; });
   if(wgt) h+='<div class="hr"></div><div class="row"><span class="k">策略持仓</span><span>创50 '+(wgt[0]*100).toFixed(1)+'% / 红利 '+(wgt[1]*100).toFixed(1)+'% / 现金 '+(wgt[2]*100).toFixed(1)+'%</span></div>';
   if(ev) h+='<div class="hr"></div><div><span class="tag '+ev.action+'">'+ev.action+'</span> '+ev.note.replace(/</g,'&lt;')+'</div>';
   if(lockEp) h+='<div class="hr"></div><div class="k">锁定阶段：'+dstr(lockEp.s)+' 起，回撤 '+(lockEp.dd*100).toFixed(2)+'%，水下 '+lockEp.total+' 日'+(lockEp.ongoing?'（未修复）':'，'+dstr(lockEp.e)+' 修复')+'</div>';
@@ -517,14 +599,21 @@ function showTip(el,k,pane){
   el.style.left=Math.round(left)+'px';
   el.style.top=PAD.T+4+'px';
 }
-function buildLegends(){
-  $('legend0').innerHTML=SER.map(s=>'<span data-k="'+s.key+'" class="'+(hidden.has(s.key)?'off':'')+'"><i style="background:'+s.color+'"></i>'+s.name+'</span>').join('');
-  $('legend0').querySelectorAll('span').forEach(el=>el.onclick=()=>{
+function legendHtml(){
+  return SER.map(s=>'<span data-k="'+s.key+'" class="'+(hidden.has(s.key)?'off':'')+'"><i style="background:'+s.color+'"></i>'+s.name+'</span>').join('');
+}
+function bindLegend(elId){
+  const root=$(elId);
+  root.innerHTML=legendHtml();
+  root.querySelectorAll('span').forEach(el=>el.onclick=()=>{
     const k=el.dataset.k;
     if(hidden.has(k)){ hidden.delete(k);focus=k; }
-    else if(hidden.size < SER.length-1){ hidden.add(k); if(focus===k) focus=[...SER].find(s=>!hidden.has(s.key)).key; }
+    else if(hidden.size < SER.length-1){ hidden.add(k); if(focus===k) focus=[...SER].find(x=>!hidden.has(x.key)).key; }
     lockEp=null;render();
   });
+}
+function buildLegends(){
+  bindLegend('legend0'); bindLegend('legend2');
   $('legend1').innerHTML='<span style="cursor:default"><i style="background:'+SER.find(s=>s.key===focus).color+'"></i>水下天数 / 修复柱：'+SER.find(s=>s.key===focus).name+'</span>'+
     '<span style="cursor:default"><i style="background:#d9822b"></i>尚未修复</span>';
 }
@@ -563,7 +652,7 @@ window.addEventListener('mousemove',e=>{
     }
     return;
   }
-  for(let k=0;k<2;k++){
+  for(let k=0;k<3;k++){
     if(layout==='tabs' && k!==activeTab) continue;
     if(cv[k].style.display==='none') continue;
     const r=cv[k].getBoundingClientRect();
@@ -636,18 +725,29 @@ document.querySelectorAll('.preset').forEach(b=>b.onclick=()=>{
     setView(N-1-242*Number(y), N-1);
   }
 });
+$('baseSel').onchange=e=>{const v=e.target.value; if(v==='') return; setBase(v==='0'?0:idxAtOrAfter(v), true);};
+$('baseStart').onchange=e=>{const v=(e.target.value||'').replace(/-/g,''); if(v.length===8) setBase(idxAtOrAfter(v), false);};
+$('baseEnd').onchange=e=>{const v=(e.target.value||'').replace(/-/g,''); if(v.length!==8) return; const i=idxAtOrBefore(v); setView(view[0], Math.max(i, Math.min(view[0]+19, N-1)));};
 $('modeBrush').onclick=()=>{mode='brush';$('modeBrush').classList.add('on');$('modePan').classList.remove('on');};
 $('modePan').onclick=()=>{mode='pan';$('modePan').classList.add('on');$('modeBrush').classList.remove('on');};
 document.querySelectorAll('.lay').forEach(b=>b.onclick=()=>{
   layout=b.dataset.lay;
   document.querySelectorAll('.lay').forEach(x=>x.classList.toggle('on',x===b));
   const root=$('layoutRoot');
-  root.className = layout==='tabs' ? 'layout-tabs'+(activeTab?' tab2':'') : 'layout-'+(layout==='side'?'side':'stack');
+  root.className = layout==='tabs' ? 'layout-tabs' : 'layout-'+(layout==='side'?'side':'stack');
   $('tabBtns').style.display = layout==='tabs'?'flex':'none';
+  if(layout==='tabs') setTab(activeTab);
   render();
 });
-$('tab0').onclick=()=>{activeTab=0;$('tab0').classList.add('on');$('tab1').classList.remove('on');$('layoutRoot').classList.remove('tab2');render();};
-$('tab1').onclick=()=>{activeTab=1;$('tab1').classList.add('on');$('tab0').classList.remove('on');$('layoutRoot').classList.add('tab2');render();};
+function setTab(n){
+  activeTab=n;
+  ['tab0','tab1','tab2'].forEach((id,k)=>$(id).classList.toggle('on',k===n));
+  document.querySelectorAll('.card[data-pane]').forEach(c=>c.classList.toggle('on',Number(c.dataset.pane)===n));
+  render();
+}
+$('tab0').onclick=()=>setTab(0);
+$('tab1').onclick=()=>setTab(1);
+$('tab2').onclick=()=>setTab(2);
 $('evBody').onclick=e=>{
   const tr=e.target.closest('tr');if(!tr||!tr.dataset.i)return;
   const i=Number(tr.dataset.i);hoverI=i;lockEp=null;setView(i-40,i+40);
@@ -667,7 +767,7 @@ window.addEventListener('keydown',e=>{
 
 buildLegends();
 $('meta').textContent='官方数据截止 '+dstr(N-1)+' ｜ 生成于 '+RAW.updated_at+' ｜ 3 条曲线 · '+RAW.events.length+' 个关键动作';
-render();
+setBase(0,false);
 
 }
 boot().catch(e=>{document.body.insertAdjacentHTML('afterbegin','<div style="padding:16px;color:#d64545;background:#fff;font:14px sans-serif">数据加载失败：'+e+'（请确认 data.json 与本页面同目录）</div>');});
