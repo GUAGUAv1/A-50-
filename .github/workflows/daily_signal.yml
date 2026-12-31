@@ -8,6 +8,12 @@ on:
 
 permissions:
   contents: write
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
 
 jobs:
   remind:
@@ -38,3 +44,26 @@ jobs:
             git commit -m "daily signal $(date -u +%F)"
             git push
           fi
+
+  # 每次运行结束后固定发布 GitHub Pages，确保网站上的 data.json 与信号同步更新
+  deploy-pages:
+    needs: remind
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/configure-pages@v5
+
+      - name: 上传站点（docs/ 目录）
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: docs
+
+      - name: 部署到 GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
