@@ -343,7 +343,7 @@ function buildNav(){
   evs.forEach(e=>{idx[e.date]=e;});
   const colorOf=EV_COLOR;
   const marker=makeMarker(evs);
-  const rounds=(C.rounds||[]).map(r=>({n:r.n,s:r.s,e:r.e,ret:r.ret,pnl:r.pnl}));
+  const rounds=(C.rounds||[]).slice();
   const bandPlugin={id:'roundBands',afterDatasetsDraw(ch){
     const x=ch.scales.x,y=ch.scales.y,g=ch.ctx;
     rounds.forEach(b=>{
@@ -374,8 +374,8 @@ function buildNav(){
     '第'+b.n+'轮 '+(b.state==='盈利'?'<span style="color:#1a9d5a">✅盈利</span>':'<span style="color:#d93026">❌亏损</span>')+' '+(b.ret>=0?'+':'')+'<b>'+b.ret.toFixed(1)+'%</b>（≈'+(b.pnl/10000).toFixed(1)+'万）'+(b.e?'':' · 进行中')).join(' ｜ ')+
     ' ｜ 收益率=该区间策略净值涨幅，含现金利息，未扣 ETF 运作费。';
   $('roundsBody').innerHTML=rounds.map(b=>{
-    const st=b.state==='盈利'?'<span style="color:#1a9d5a;font-weight:600">✅ 盈利</span>':'<span style="color:#d93026;font-weight:600">❌ 亏损</span>';
-    const warn=b.factor.indexOf('拖累')>=0||b.factor.indexOf('保费')>=0;
+    const st=(b.state||'盈利')==='盈利'?'<span style="color:#1a9d5a;font-weight:600">✅ 盈利</span>':'<span style="color:#d93026;font-weight:600">❌ 亏损</span>';
+    const warn=(b.factor||'').indexOf('拖累')>=0||(b.factor||'').indexOf('保费')>=0;
     const fd=d=>d.slice(0,4)+'-'+d.slice(4,6)+'-'+d.slice(6,8);
     return '<tr data-s="'+b.s+'" data-e="'+(b.e||'')+'" style="cursor:pointer;'+(warn?'background:rgba(196,123,0,.07)':'')+'" title="点击在净值图上定位该轮">'
       +'<td>第'+b.n+'轮</td>'
@@ -536,6 +536,68 @@ async function refresh(){
     if(p>0&&q>0){render(p/q,p,q,pc,qc,true);syncCharts(p/q,p,q);}
   }catch(e){render(D.state.P/D.state.Q,D.state.P,D.state.Q,0,0,false);}
 }
+// ===== 图表浏览工具：缩放 / 区间快选 / 事件跳转 / 点击详情 =====
+const EV_IDX={};
+function chartOf(c){return c==='navChart'?navChart:c==='allocChart'?allocChart:chart;}
+function chartDates(c){return c==='chart'?D.history.slice(-600).map(x=>x[0]):D.curves.dates;}
+function setWindow(c,i0,i1){
+  const ch=chartOf(c); if(!ch) return;
+  const n=chartDates(c).length;
+  i0=Math.max(0,Math.round(i0)); i1=Math.min(n-1,Math.round(i1));
+  if(i1-i0<15) i1=Math.min(n-1,i0+15);
+  try{ if(typeof ch.zoomScale==='function'){ch.zoomScale('x',i0,i1);return;} }catch(e){}
+  ch.options.scales.x.min=i0; ch.options.scales.x.max=i1; ch.update();
+}
+function setRange(c,r){
+  const n=chartDates(c).length; let i0=0;
+  if(r==='3y')i0=Math.max(0,n-726);
+  else if(r==='1y')i0=Math.max(0,n-242);
+  else if(r==='h1y')i0=Math.max(0,n-121);
+  else if(r==='2026'){const ds=chartDates(c);i0=ds.findIndex(d=>d>='20260101');if(i0<0)i0=0;}
+  setWindow(c,i0,n-1);
+}
+function jumpEvent(c,dir){
+  const ds=chartDates(c);
+  const idxs=(D.curves.events||[]).map(e=>ds.indexOf(e.date)).filter(i=>i>=0).sort((a,b)=>a-b);
+  if(!idxs.length) return;
+  const p=Math.max(0,Math.min(idxs.length-1,(EV_IDX[c]!==undefined?EV_IDX[c]:Math.floor(idxs.length/2))+dir));
+  EV_IDX[c]=p;
+  const i=idxs[p];
+  setWindow(c,i-45,i+45);
+  showInfo(c,i);
+}
+function showInfo(c,i){
+  const ds=chartDates(c);
+  if(i<0||i>=ds.length) return;
+  const gi=(c==='chart')?D.history.length-ds.length+i:i;
+  const date=ds[i];
+  const evs=(D.curves.events||[]);
+  let best=null;
+  evs.forEach(e=>{const j=ds.indexOf(e.date);if(j<0)return;const d=Math.abs(j-i);if(!best||d<best.d)best={e,d};});
+  const w=(D.curves.weights||[])[gi];
+  const R=D.history[gi]?D.history[gi][1]:null;
+  const pct=D.history[gi]?D.history[gi][2]:null;
+  let t='<b>'+date.slice(0,4)+'-'+date.slice(4,6)+'-'+date.slice(6,8)+'</b>';
+  if(R!==null) t+=' R='+R.toFixed(4)+'（3年分位 '+pct+'%）';
+  if(w) t+=' ｜ 创50 '+(w[0]*100).toFixed(1)+'% / 红利 '+(w[1]*100).toFixed(1)+'% / 现金 '+(w[2]*100).toFixed(1)+'%';
+  if(best&&best.d<=3) t+=' ｜ <b style="color:var(--blue)">'+best.e.action+'</b> '+best.e.note;
+  const el=$(c==='navChart'?'navInfo':c==='allocChart'?'allocInfo':'chartInfo');
+  if(el) el.innerHTML=t;
+}
+[['chart','chartInfo'],['navChart','navInfo'],['allocChart','allocInfo']].forEach(([cid])=>{
+  $(cid).addEventListener('click',e=>{
+    const ch=chartOf(cid); if(!ch) return;
+    const els=ch.getElementsAtEventForMode(e,'nearest',{intersect:false},false);
+    if(els.length) showInfo(cid,els[0].index);
+  });
+});
+document.querySelectorAll('.cbtn').forEach(b=>b.addEventListener('click',()=>{
+  const c=b.dataset.c,r=b.dataset.r;
+  if(r==='prevev')jumpEvent(c,-1);
+  else if(r==='nextev')jumpEvent(c,1);
+  else setRange(c,r);
+}));
+
 (async()=>{
   D=await (await fetch(DATA_URL)).json();
   lastCloseR=D.state.R;
@@ -544,67 +606,6 @@ async function refresh(){
   render(D.state.P/D.state.Q,D.state.P,D.state.Q,0,0,false);
   refresh();
   setInterval(()=>{if(isSession())refresh();},30000);
-  // ===== 图表浏览工具：缩放 / 区间快选 / 事件跳转 / 点击详情 =====
-  const EV_IDX={};
-  function chartOf(c){return c==='navChart'?navChart:c==='allocChart'?allocChart:chart;}
-  function chartDates(c){return c==='chart'?D.history.slice(-600).map(x=>x[0]):D.curves.dates;}
-  function setWindow(c,i0,i1){
-    const ch=chartOf(c); if(!ch) return;
-    const n=chartDates(c).length;
-    i0=Math.max(0,Math.round(i0)); i1=Math.min(n-1,Math.round(i1));
-    if(i1-i0<15) i1=Math.min(n-1,i0+15);
-    try{ if(typeof ch.zoomScale==='function'){ch.zoomScale('x',i0,i1);return;} }catch(e){}
-    ch.options.scales.x.min=i0; ch.options.scales.x.max=i1; ch.update();
-  }
-  function setRange(c,r){
-    const n=chartDates(c).length; let i0=0;
-    if(r==='3y')i0=Math.max(0,n-726);
-    else if(r==='1y')i0=Math.max(0,n-242);
-    else if(r==='h1y')i0=Math.max(0,n-121);
-    else if(r==='2026'){const ds=chartDates(c);i0=ds.findIndex(d=>d>='20260101');if(i0<0)i0=0;}
-    setWindow(c,i0,n-1);
-  }
-  function jumpEvent(c,dir){
-    const ds=chartDates(c);
-    const idxs=(D.curves.events||[]).map(e=>ds.indexOf(e.date)).filter(i=>i>=0).sort((a,b)=>a-b);
-    if(!idxs.length) return;
-    const p=Math.max(0,Math.min(idxs.length-1,(EV_IDX[c]!==undefined?EV_IDX[c]:Math.floor(idxs.length/2))+dir));
-    EV_IDX[c]=p;
-    const i=idxs[p];
-    setWindow(c,i-45,i+45);
-    showInfo(c,i);
-  }
-  function showInfo(c,i){
-    const ds=chartDates(c);
-    if(i<0||i>=ds.length) return;
-    const gi=(c==='chart')?D.history.length-ds.length+i:i;
-    const date=ds[i];
-    const evs=(D.curves.events||[]);
-    let best=null;
-    evs.forEach(e=>{const j=ds.indexOf(e.date);if(j<0)return;const d=Math.abs(j-i);if(!best||d<best.d)best={e,d};});
-    const w=(D.curves.weights||[])[gi];
-    const R=D.history[gi]?D.history[gi][1]:null;
-    const pct=D.history[gi]?D.history[gi][2]:null;
-    let t='<b>'+date.slice(0,4)+'-'+date.slice(4,6)+'-'+date.slice(6,8)+'</b>';
-    if(R!==null) t+=' R='+R.toFixed(4)+'（3年分位 '+pct+'%）';
-    if(w) t+=' ｜ 创50 '+(w[0]*100).toFixed(1)+'% / 红利 '+(w[1]*100).toFixed(1)+'% / 现金 '+(w[2]*100).toFixed(1)+'%';
-    if(best&&best.d<=3) t+=' ｜ <b style="color:var(--blue)">'+best.e.action+'</b> '+best.e.note;
-    const el=$(c==='navChart'?'navInfo':c==='allocChart'?'allocInfo':'chartInfo');
-    if(el) el.innerHTML=t;
-  }
-  [['chart','chartInfo'],['navChart','navInfo'],['allocChart','allocInfo']].forEach(([cid])=>{
-    $(cid).addEventListener('click',e=>{
-      const ch=chartOf(cid); if(!ch) return;
-      const els=ch.getElementsAtEventForMode(e,'nearest',{intersect:false},false);
-      if(els.length) showInfo(cid,els[0].index);
-    });
-  });
-  document.querySelectorAll('.cbtn').forEach(b=>b.addEventListener('click',()=>{
-    const c=b.dataset.c,r=b.dataset.r;
-    if(r==='prevev')jumpEvent(c,-1);
-    else if(r==='nextev')jumpEvent(c,1);
-    else setRange(c,r);
-  }));
 })();
 </script>
 </body>
