@@ -113,6 +113,13 @@ th{color:var(--muted);font-weight:500}.note{font-size:12px;color:var(--muted);ma
   </div>
 
   <div class="card">
+    <h2>策略资产配置占比：仓位 / 现金 / 创50 / 红利</h2>
+    <div class="grid g4" id="allocStats" style="margin-bottom:12px"></div>
+    <div class="chartbox" style="height:300px"><canvas id="allocChart"></canvas></div>
+    <div class="note" id="allocFoot">按每日官方收盘回算（与净值图同口径、同时间轴、同事件竖线）：仓位 = 创50 + 红利合计。悬停任意日期可见当日四项具体百分比。</div>
+  </div>
+
+  <div class="card">
     <h2>关键信号与每期定投额度</h2>
     <div class="sub" id="dcaPlan" style="margin-bottom:10px">--</div>
     <table><thead><tr><th>日期</th><th>动作</th><th>触发 R</th><th>操作与定投额度</th></tr></thead><tbody id="evTbl"></tbody></table>
@@ -131,7 +138,7 @@ th{color:var(--muted);font-weight:500}.note{font-size:12px;color:var(--muted);ma
 </div>
 <script>
 const LO=0.10, HI=0.42, DATA_URL='data.json', POS_KEY='cyb50_pos_v1';
-let D=null, chart=null, navChart=null, lastCloseR=null, liveAppended=false;
+let D=null, chart=null, navChart=null, allocChart=null, lastCloseR=null, liveAppended=false;
 const $=id=>document.getElementById(id);
 const fmt=(x,n=4)=>Number(x).toFixed(n);
 const cls=x=>x>0?'up':(x<0?'down':'');
@@ -199,26 +206,30 @@ function buildChart(){
       scales:{x:{ticks:{maxTicksLimit:8}},y:{position:'left',min:LO,max:HI,title:{display:true,text:'比值 R'}},y1:{position:'right',min:0,max:100,grid:{display:false},title:{display:true,text:'分位 %'}}}}});
 }
 function fmtDate(d){return d.slice(0,4)+'-'+d.slice(4,6)+'-'+d.slice(6,8);}
-function buildNav(){
-  const C=D.curves; if(!C)return;
-  const evs=C.events||[], idx={};
-  evs.forEach(e=>{idx[e.date]=e;});
-  const colorOf=a=>a==='START'?'#1a9d5a':(a==='CLEAR'?'#d93026':(a.startsWith('TP')?'#c47b00':'#9aa0a6'));
-  const marker={id:'evMark',afterDatasetsDraw(ch){
+const EV_COLOR=a=>a==='START'?'#1a9d5a':(a==='CLEAR'?'#d93026':(a.startsWith('TP')?'#c47b00':'#9aa0a6'));
+function makeMarker(evs){
+  return {id:'evMark',afterDatasetsDraw(ch){
     const x=ch.scales.x, ctx=ch.ctx, top=ch.chartArea.top, bot=ch.chartArea.bottom;
     evs.forEach(e=>{
       const xi=x.getPixelForValue(fmtDate(e.date));
       if(xi==null||xi<ch.chartArea.left||xi>ch.chartArea.right)return;
-      ctx.save();ctx.strokeStyle=colorOf(e.action);ctx.globalAlpha=.55;
+      ctx.save();ctx.strokeStyle=EV_COLOR(e.action);ctx.globalAlpha=.55;
       ctx.setLineDash([3,3]);ctx.lineWidth=1;
       ctx.beginPath();ctx.moveTo(xi,top);ctx.lineTo(xi,bot);ctx.stroke();
       if(e.action==='START'||e.action==='CLEAR'){
-        ctx.setLineDash([]);ctx.globalAlpha=1;ctx.fillStyle=colorOf(e.action);
+        ctx.setLineDash([]);ctx.globalAlpha=1;ctx.fillStyle=EV_COLOR(e.action);
         ctx.beginPath();ctx.arc(xi,top+6,3.5,0,Math.PI*2);ctx.fill();
       }
       ctx.restore();
     });
   }};
+}
+function buildNav(){
+  const C=D.curves; if(!C)return;
+  const evs=C.events||[], idx={};
+  evs.forEach(e=>{idx[e.date]=e;});
+  const colorOf=EV_COLOR;
+  const marker=makeMarker(evs);
   const stats=[['红利低波全收益','div_tr','#1a9d5a'],['创50全收益','growth_tr','#245bdb'],['本策略 v2.2','strategy','#d93026']];
   $('navStats').innerHTML=stats.map(([nm,k,col])=>{
     const s=C.stats[k];
@@ -233,7 +244,10 @@ function buildNav(){
     ]},options:{responsive:true,maintainAspectRatio:false,interaction:{mode:'index',intersect:false},
       plugins:{legend:{display:true,position:'top'},tooltip:{callbacks:{afterTitle:items=>{
         const d=C.dates[items[0].dataIndex], e=idx[d];
-        return e?('\n【'+e.action+' · R '+e.R+'】'+e.note):'';
+        let s=e?('\n【'+e.action+' · R '+e.R+'】'+e.note):'';
+        const w=C.weights[items[0].dataIndex];
+        if(w) s+='\n当日配置：创50 '+(w[0]*100).toFixed(1)+'% ｜ 红利 '+(w[1]*100).toFixed(1)+'% ｜ 现金 '+(w[2]*100).toFixed(1)+'%';
+        return s;
       }}}},
       scales:{x:{ticks:{maxTicksLimit:8}},y:{title:{display:true,text:'归一化净值（起点=100）'},type:'linear'}}}});
   const di=C.dca_info||{}, p=effPos();
@@ -242,6 +256,34 @@ function buildNav(){
     const col=colorOf(e.action);
     return '<tr><td>'+fmtDate(e.date)+'</td><td style="color:'+col+';font-weight:600">'+e.action+'</td><td>'+fmt(e.R)+'</td><td style="text-align:left">'+e.note+'</td></tr>';
   }).join('');
+}
+function buildAlloc(){
+  const C=D.curves; if(!C||!C.weights)return;
+  const W=C.weights, dates=C.dates.map(fmtDate), evs=C.events||[], idx={};
+  evs.forEach(e=>{idx[e.date]=e;});
+  const last=W[W.length-1];
+  const mk=(nm,v,col)=>'<div class="metric"><div class="l" style="color:'+col+'">'+nm+'</div><div class="v" style="font-size:20px">'+v.toFixed(1)+'%</div></div>';
+  $('allocStats').innerHTML=
+    mk('仓位（创50+红利）',(last[0]+last[1])*100,'#c47b00')+
+    mk('现金',(last[2])*100,'#9aa0a6')+
+    mk('创50',last[0]*100,'#245bdb')+
+    mk('红利',last[1]*100,'#1a9d5a');
+  allocChart=new Chart($('allocChart'),{type:'line',plugins:[makeMarker(evs)],data:{
+    labels:dates,
+    datasets:[
+      {label:'创50',data:W.map(w=>w[0]*100),borderColor:'#245bdb',backgroundColor:'rgba(36,91,219,.25)',borderWidth:1,pointRadius:0,fill:true,stack:'w',tension:.15},
+      {label:'红利',data:W.map(w=>w[1]*100),borderColor:'#1a9d5a',backgroundColor:'rgba(26,157,90,.25)',borderWidth:1,pointRadius:0,fill:true,stack:'w',tension:.15},
+      {label:'现金',data:W.map(w=>w[2]*100),borderColor:'#9aa0a6',backgroundColor:'rgba(154,160,166,.30)',borderWidth:1,pointRadius:0,fill:true,stack:'w',tension:.15},
+      {label:'仓位（创50+红利）',data:W.map(w=>(w[0]+w[1])*100),borderColor:'#c47b00',borderWidth:2,pointRadius:0,borderDash:[6,4],fill:false,tension:.15}
+    ]},options:{responsive:true,maintainAspectRatio:false,interaction:{mode:'index',intersect:false},
+      plugins:{legend:{display:true,position:'top'},tooltip:{callbacks:{
+        afterTitle:items=>{
+          const d=C.dates[items[0].dataIndex], e=idx[d];
+          return e?('\n【'+e.action+' · R '+e.R+'】'+e.note):'';
+        },
+        label:it=>it.dataset.label+': '+it.parsed.y.toFixed(1)+'%'
+      }}},
+      scales:{x:{ticks:{maxTicksLimit:8},stacked:true},y:{min:0,max:100,stacked:true,ticks:{callback:v=>v+'%'},title:{display:true,text:'占策略净值 %'}}}}});
 }
 function buildTable(){
   const h=D.history.slice(-20).reverse();
@@ -297,7 +339,7 @@ function todayLabel(){
   return (b.getUTCMonth()+1).toString().padStart(2,'0')+'-'+b.getUTCDate().toString().padStart(2,'0');
 }
 function syncCharts(r,p,q){
-  if(!D.curves||!chart||!navChart)return;
+  if(!D.curves||!chart||!navChart||!allocChart)return;
   const lastDate=D.history[D.history.length-1][0];
   const b=new Date(Date.now()+8*3600*1000);
   const todayStr=b.getUTCFullYear().toString()+String(b.getUTCMonth()+1).padStart(2,'0')+String(b.getUTCDate()).padStart(2,'0');
@@ -323,8 +365,10 @@ function syncCharts(r,p,q){
   };
   setPoint(chart,[r,p3]);
   setPoint(navChart,[dLive,gLive,sLive]);
+  setPoint(allocChart,[w[0]*100,w[1]*100,w[2]*100,(w[0]+w[1])*100]);
   liveAppended=true;
   $('navFoot').textContent='起点 100（2014-06-18）；今日点为盘中实时推算（全收益按价格涨跌近似，策略按上日持仓权重），收盘后由 Actions 官方值替换。';
+  $('allocFoot').textContent='按每日官方收盘回算（与净值图同口径、同时间轴、同事件竖线）：仓位 = 创50 + 红利合计；今日点按上日权重盘中推算，收盘后由官方值替换。悬停可见当日四项具体百分比。';
 }
 async function refresh(){
   try{
@@ -338,7 +382,7 @@ async function refresh(){
   D=await (await fetch(DATA_URL)).json();
   lastCloseR=D.state.R;
   $('updated').textContent='官方数据截止 '+D.date.slice(0,4)+'-'+D.date.slice(4,6)+'-'+D.date.slice(6,8)+' ｜ 生成于 '+D.updated_at;
-  buildTherm();buildChart();buildNav();buildTable();buildOps();bindConfig();
+  buildTherm();buildChart();buildNav();buildAlloc();buildTable();buildOps();bindConfig();
   render(D.state.P/D.state.Q,D.state.P,D.state.Q,0,0,false);
   refresh();
   setInterval(()=>{if(isSession())refresh();},30000);
