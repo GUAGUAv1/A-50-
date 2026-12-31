@@ -72,9 +72,29 @@ th{color:var(--muted);font-weight:500}.note{font-size:12px;color:var(--muted);ma
       </div>
       <div class="bar"><i id="posBar" style="width:0%"></i></div>
       <div class="sub" id="posMeta">--</div>
-      <div class="note">份数由你手动维护：编辑仓库 <code>docs/position.json</code> 的 <code>used</code> 与 <code>tp</code>（半速 +0.5 / 全速 +1.0），每日自动任务不会覆盖它。</div>
+      <div class="note" id="posNote">份数由你手动维护；每日自动任务不会覆盖。</div>
     </div>
   </div>
+
+  <details class="card">
+    <summary style="cursor:pointer;font-weight:600">初始数据配置（本机即时生效，可导出同步到仓库与邮件）</summary>
+    <div class="grid g4" style="margin-top:14px">
+      <label class="sub">策略资金（元）<input id="cfgCapital" type="number" step="10000" style="width:100%;margin-top:4px"></label>
+      <label class="sub">总份数<input id="cfgWin" type="number" step="1" style="width:100%;margin-top:4px"></label>
+      <label class="sub">每份金额（元）<input id="cfgUnit" type="number" step="100" style="width:100%;margin-top:4px"></label>
+      <label class="sub">半速金额（元）<input id="cfgHalf" type="number" step="50" style="width:100%;margin-top:4px"></label>
+      <label class="sub">当前状态<select id="cfgState" style="width:100%;margin-top:4px"><option>WAIT</option><option>DCA</option><option>HOLD</option></select></label>
+      <label class="sub">已投份数<input id="cfgUsed" type="number" step="0.5" min="0" style="width:100%;margin-top:4px"></label>
+      <label class="sub">止盈档位 (0~3)<input id="cfgTp" type="number" step="1" min="0" max="3" style="width:100%;margin-top:4px"></label>
+      <label class="sub">60日建仓剩余<input id="cfgPlan" type="number" step="1" min="0" style="width:100%;margin-top:4px"></label>
+    </div>
+    <div style="margin-top:12px;display:flex;flex-wrap:wrap;gap:8px">
+      <button id="btnSave">保存到本机</button>
+      <button id="btnExport">导出 position.json</button>
+      <button id="btnReset">恢复仓库默认</button>
+    </div>
+    <div class="note">修改资金或总份数会自动重算每份与半速金额（也可手动覆盖）。「保存到本机」只影响当前浏览器；把导出的 <code>position.json</code> 上传到仓库 <code>docs/</code> 后，每日邮件提醒的金额与已投份数也会同步。</div>
+  </details>
 
   <div class="card">
     <h2>比值走势与近3年滚动分位</h2>
@@ -93,8 +113,8 @@ th{color:var(--muted);font-weight:500}.note{font-size:12px;color:var(--muted);ma
   </div>
 </div>
 <script>
-const LO=0.10, HI=0.42, DATA_URL='data.json', POS_URL='position.json';
-let D=null, POS=null, chart=null, lastCloseR=null;
+const LO=0.10, HI=0.42, DATA_URL='data.json', POS_KEY='cyb50_pos_v1';
+let D=null, chart=null, lastCloseR=null;
 const $=id=>document.getElementById(id);
 const fmt=(x,n=4)=>Number(x).toFixed(n);
 const cls=x=>x>0?'up':(x<0?'down':'');
@@ -169,14 +189,46 @@ function buildTable(){
     return '<tr><td>'+x[0].slice(0,4)+'-'+x[0].slice(4,6)+'-'+x[0].slice(6,8)+'</td><td>'+x[3].toFixed(2)+'</td><td>'+x[4].toFixed(2)+'</td><td>'+fmt(x[1])+'</td><td class="'+cls(chg)+'">'+sign(chg)+'</td><td>'+fmt(x[2],1)+'%</td></tr>';
   }).join('');
 }
+function repoPos(){
+  return Object.assign({capital:500000,dca_win:500,unit_amount:1000,half_unit_amount:500,
+    state:'DCA',used:14.5,tp:0,plan_days:0,as_of:''},D.position||{});
+}
+function effPos(){return Object.assign(repoPos(),JSON.parse(localStorage.getItem(POS_KEY)||'{}'));}
+function fillForm(p){
+  $('cfgCapital').value=p.capital; $('cfgWin').value=p.dca_win;
+  $('cfgUnit').value=p.unit_amount; $('cfgHalf').value=p.half_unit_amount;
+  $('cfgState').value=p.state; $('cfgUsed').value=p.used;
+  $('cfgTp').value=p.tp; $('cfgPlan').value=p.plan_days||0;
+}
+function readForm(){
+  return {capital:+$('cfgCapital').value, dca_win:+$('cfgWin').value,
+    unit_amount:+$('cfgUnit').value, half_unit_amount:+$('cfgHalf').value,
+    state:$('cfgState').value, used:+$('cfgUsed').value,
+    tp:+$('cfgTp').value, plan_days:+$('cfgPlan').value, as_of:new Date().toISOString().slice(0,10)};
+}
 function buildOps(){
+  const p=effPos();
   $('opDate').textContent='（'+D.date.slice(0,4)+'-'+D.date.slice(4,6)+'-'+D.date.slice(6,8)+' 收盘信号）';
   $('ops').innerHTML=D.instruction.map(s=>'<div class="op">'+s+'</div>').join('');
-  const u=POS?Number(POS.used):D.state.used;
-  $('posState').textContent=POS?POS.state:D.state.state;
-  $('posUsed').textContent=fmt(u,1)+' / 500 份';
-  $('posBar').style.width=(u/500*100)+'%';
-  $('posMeta').textContent='止盈档位 '+(POS?POS.tp:D.state.tp)+'/3 ｜ 仓位跟踪更新日 '+(POS?POS.as_of:'未设置')+' ｜ MA200 趋势过滤：'+(D.state.P<D.state.ma200?'创50低于MA200，半速':'全速');
+  const u=Number(p.used)||0, win=Number(p.dca_win)||500;
+  $('posState').textContent=p.state;
+  $('posUsed').textContent=fmt(u,1)+' / '+win+' 份';
+  $('posBar').style.width=Math.min(100,u/win*100)+'%';
+  $('posMeta').textContent='止盈档位 '+p.tp+'/3 ｜ 每份 '+p.unit_amount+' 元（半速 '+p.half_unit_amount+' 元）｜ 更新日 '+p.as_of+' ｜ 趋势过滤：'+(D.state.P<D.state.ma200?'创50<MA200 半速':'全速');
+  $('posNote').textContent=localStorage.getItem(POS_KEY)?'当前显示为本机配置；导出 position.json 上传到仓库后，每日邮件也会同步。':'当前显示仓库 docs/position.json；可在下方修改初始数据。';
+  fillForm(p);
+}
+function bindConfig(){
+  const recalc=()=>{const c=+$('cfgCapital').value,w=+$('cfgWin').value;if(c>0&&w>0){$('cfgUnit').value=Math.round(c/w);$('cfgHalf').value=Math.round(c/w/2);}};
+  $('cfgCapital').addEventListener('input',recalc);$('cfgWin').addEventListener('input',recalc);
+  $('btnSave').addEventListener('click',()=>{localStorage.setItem(POS_KEY,JSON.stringify(readForm()));buildOps();});
+  $('btnReset').addEventListener('click',()=>{localStorage.removeItem(POS_KEY);buildOps();});
+  $('btnExport').addEventListener('click',()=>{
+    const p=readForm();p.note='初始数据配置文件；Actions 每日只更新 docs/data.json，不覆盖本文件。';
+    const a=document.createElement('a');
+    a.href=URL.createObjectURL(new Blob([JSON.stringify(p,null,2)],{type:'application/json'}));
+    a.download='position.json';a.click();URL.revokeObjectURL(a.href);
+  });
 }
 async function refresh(){
   try{
@@ -190,10 +242,9 @@ async function refresh(){
 }
 (async()=>{
   D=await (await fetch(DATA_URL)).json();
-  try{POS=await (await fetch(POS_URL)).json();}catch(e){POS=null;}
   lastCloseR=D.state.R;
   $('updated').textContent='官方数据截止 '+D.date.slice(0,4)+'-'+D.date.slice(4,6)+'-'+D.date.slice(6,8)+' ｜ 生成于 '+D.updated_at;
-  buildTherm();buildChart();buildTable();buildOps();
+  buildTherm();buildChart();buildTable();buildOps();bindConfig();
   render(D.state.P/D.state.Q,D.state.P,D.state.Q,0,0,false);
   refresh();
   setInterval(()=>{if(isSession())refresh();},30000);

@@ -1,7 +1,12 @@
 {
   "as_of": "2026-12-30",
+  "capital": 500000,
+  "dca_win": 500,
+  "unit_amount": 1000,
+  "half_unit_amount": 500,
   "state": "DCA",
   "used": 14.5,
   "tp": 0,
-  "note": "手动维护：每执行 1 天半速定投 used += 0.5；全速 += 1.0；触发 TP1/TP2/TP3 时同步改 tp。页面只读取本文件，Actions 不会覆盖。"
+  "plan_days": 0,
+  "note": "初始数据可在此配置：capital 策略资金、unit_amount 每份金额、used 已投份数（半速+0.5/全速+1.0）、tp 止盈档位0~3、state WAIT/DCA/HOLD、plan_days 清仓后60日建仓剩余。网页「初始数据配置」面板可本机临时调整并导出本文件；每日自动任务只写 docs/data.json，不会覆盖本文件。"
 }

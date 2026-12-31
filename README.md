@@ -54,7 +54,11 @@ python signal.py
 - 启用：仓库 `Settings → Pages → Build and deployment → Source: Deploy from a branch → Branch: main / docs`，保存后得到 `https://guaguav1.github.io/A-50-/`。
 - 盘中每 30 秒通过东方财富 JSONP 实时取 399673 与 H30269 点位（零后端、零 CORS 代理、零密钥）；历史走势、近 3 年滚动分位、阈值距离、明日指令来自每日生成的 `docs/data.json`。
 - **盘中实时值只用于观察，不产生交易信号**；信号仍以 15:00 官方收盘 + 连续 5 日确认 + T+1 为准。
-- 份数跟踪：每执行一天半速定投，在 GitHub 网页编辑 `docs/position.json`，把 `used` 加 0.5（全速加 1.0），并更新 `as_of`；触发止盈时同步改 `tp`。每日自动任务不会覆盖该文件。
+- **初始数据可配置**（三种方式，任选）：
+  1. 网页「初始数据配置」面板：改资金/总份数/每份金额/状态/已投份数/止盈档位/建仓剩余 → 「保存到本机」立即生效（localStorage，刷新保留）；
+  2. 点「导出 position.json」下载配置文件，上传到仓库 `docs/` 后，**每日邮件的金额与已投份数也会同步**；
+  3. 直接在 GitHub 网页编辑 `docs/position.json`（改资金 `capital`、每份 `unit_amount`、已投 `used`、档位 `tp`、状态 `state` 等）。
+  每日自动任务只写 `docs/data.json`，**不会覆盖 `docs/position.json`**。初始默认值：50 万 / 500 份 / 每份 1,000 元 / 半速 500 元 / 已投 14.5 份 / DCA。
 
 ## 已知限制
 

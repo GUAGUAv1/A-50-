@@ -224,12 +224,30 @@ def replay(rows):
                 R_hist=R, counters=dict(买入确认=cl, 停投确认=cs, 止盈1=c1, 止盈2=c2, 止盈3=c3, 清仓确认=cc))
 
 
-def instruction(st):
-    """把状态翻译成明天的手动操作清单。"""
+def load_position():
+    """读取用户可配置的初始/持仓数据（docs/position.json），缺省回退到 config.json。"""
+    pos = dict(capital=CFG["capital"], dca_win=CFG["dca_win"],
+               unit_amount=CFG["unit_amount"], half_unit_amount=CFG["half_unit_amount"],
+               state=None, used=None, tp=None, plan_days=None, as_of=None)
+    pfile = BASE / "docs" / "position.json"
+    if pfile.exists():
+        try:
+            d = json.loads(pfile.read_text(encoding="utf-8"))
+            pos.update({k: d[k] for k in pos if k in d and d[k] is not None})
+        except Exception as e:
+            print("position.json 解析失败，使用默认配置: %s" % e)
+    return pos
+
+
+def instruction(st, pos=None):
+    """把状态翻译成明天的手动操作清单；金额与已投份数以用户配置为准。"""
+    pos = pos or load_position()
     lines = []
     pend = st["pend"]
-    unit = CFG["unit_amount"]
-    half = CFG["half_unit_amount"]
+    unit = pos["unit_amount"]
+    half = pos["half_unit_amount"]
+    used = pos["used"] if pos["used"] is not None else st["used"]
+    win = pos["dca_win"]
     g, d, cash = CFG["growth_etf"], CFG["div_etf"], CFG["cash_fund"]
     if "START" in pend:
         lines.append("1) 卖出全部 %s（一次卖光，最多 3 日）" % d)
@@ -247,17 +265,17 @@ def instruction(st):
         lines.append("恢复定投，按下方定投金额买入 %s" % g)
     if st["plan_days"] > 0 and "START" not in pend:
         lines.append("· 继续 60 日建仓：今日买入剩余清仓款的 1/%d（约 %s），买 %s" % (st["plan_days"], d, d))
-    if st["state"] == "DCA" and not pend and st["used"] < CFG["dca_win"] and st["R"] <= CFG["p_stop"] and st["plan_days"] == 0:
+    if st["state"] == "DCA" and not pend and st["used"] < win and st["R"] <= CFG["p_stop"] and st["plan_days"] == 0:
         below_ma = (st["ma200"] is not None and st["P"] < st["ma200"])
         amt = half if below_ma else unit
         tag = "（创50 < MA200，半速）" if below_ma else "（全速）"
-        lines.append("· 常规定投：买 %.0f 元 %s %s，累计已投 %.1f/500 份" % (amt, g, tag, st["used"]))
+        lines.append("· 常规定投：买 %.0f 元 %s %s，累计已投 %.1f/%d 份" % (amt, g, tag, used, win))
     if not lines:
         lines.append("今日不操作，保持当前持仓与现金。")
     return lines
 
 
-def write_site_data(rows, st, ops, now):
+def write_site_data(rows, st, ops, now, pos=None):
     """生成静态仪表盘数据（docs/data.json），供 GitHub Pages 前端实时叠加行情使用。"""
     dates = sorted(rows)
     r_all = [rows[d][0] / rows[d][1] for d in dates]
@@ -277,6 +295,7 @@ def write_site_data(rows, st, ops, now):
                   "plan_days": st["plan_days"], "R": round(st["R"], 6),
                   "P": st["P"], "Q": st["Q"], "ma200": st["ma200"]},
         "instruction": ops,
+        "position": pos,
         "history": hist,
     }
     out = BASE / "docs" / "data.json"
@@ -318,7 +337,8 @@ def main():
             send_mail("[创50红利轮动] 数据告警 · 暂停执行", status + "\n\n时间：" + now)
         return
     st = replay(rows)
-    ops = instruction(st)
+    pos = load_position()
+    ops = instruction(st, pos)
     r = st["R"]
     pct = sum(1 for v in st["R_hist"] if v < r) / len(st["R_hist"]) * 100
     ma_tag = "低于" if (st["ma200"] and st["P"] < st["ma200"]) else "高于"
@@ -330,7 +350,7 @@ def main():
             "二、当前状态\n"
             "  R = 399673 ÷ H30269 = %.4f（历史 %.1f%% 分位）\n"
             "  创50 %.2f %s MA200(%.2f) ｜ 红利 %.2f\n"
-            "  状态：%s ｜ 已投 %.1f/500 份 ｜ 止盈档位 %d/3 ｜ 60日建仓剩余 %d 日\n\n"
+            "  状态：%s ｜ 已投 %.1f/%d 份 ｜ 止盈档位 %d/3 ｜ 60日建仓剩余 %d 日\n\n"
             "三、距离下一触发（相对当前 R 需要变动的幅度）\n"
             "  买入/恢复 %.3f（需%s，当前%s）\n"
             "  停投 %.3f（需%s）｜止盈① %.3f（需%s）｜止盈② %.3f（需%s）｜止盈③ %.3f（需%s）\n"
@@ -342,7 +362,9 @@ def main():
             "  · 仅供研究参考，不构成投资建议\n"
             % (CFG["strategy_name"], st["date"][:4], st["date"][4:6], st["date"][6:], now,
                st["date"], "\n".join(ops), r, pct, st["P"], ma_tag, st["ma200"], st["Q"],
-               st["state"], st["used"], st["tp"], st["plan_days"],
+               pos["state"] or st["state"], pos["used"] if pos["used"] is not None else st["used"],
+               pos["dca_win"], pos["tp"] if pos["tp"] is not None else st["tp"],
+               pos["plan_days"] if pos["plan_days"] is not None else st["plan_days"],
                CFG["p_entry"], gap(CFG["p_entry"]), "已低于" if r < CFG["p_entry"] else "未触发",
                CFG["p_stop"], gap(CFG["p_stop"]),
                CFG["p_tp1"], gap(CFG["p_tp1"]),
@@ -352,7 +374,7 @@ def main():
                CFG["p_clear_all"], gap(CFG["p_clear_all"])))
     report = BASE / "reports" / (st["date"] + ".md")
     report.write_text(head, encoding="utf-8")
-    write_site_data(rows, st, ops, now)
+    write_site_data(rows, st, ops, now, pos)
     first = ops[0].split("，")[0]
     subject = "[创50红利轮动] %s 明日操作：%s | R=%.4f" % (st["date"], first, r)
     sent = send_mail(subject, head)
