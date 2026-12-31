@@ -511,11 +511,12 @@ def main():
             "  停投 %.3f（需%s）｜止盈① %.3f（需%s）｜止盈② %.3f（需%s）｜止盈③ %.3f（需%s）\n"
             "  清仓：未走完三档 %.3f（需%s）／走完三档 %.3f（需%s）\n\n"
             "四、纪律提醒\n"
-            "  · 红利侧 START 当天卖光，不等反弹；定投现金只放货基/逆回购\n"
+            "  · 红利侧 START 当天卖光，不等反弹；现金只放 %s（O-4）\n"
+            "  · 分层预案 O-7 暂不启用；启用条件与规则见手册 §5\n"
             "  · R 只用官方价格指数算，绝不用 ETF 价格或全收益指数\n"
             "  · 每周日看一次账户，不因 1~2 年跑输改参数\n"
             "  · 仅供研究参考，不构成投资建议\n"
-            % (CFG["strategy_name"], st["date"][:4], st["date"][4:6], st["date"][6:], now,
+            % (CFG["strategy_name"], CFG["cash_fund"], st["date"][:4], st["date"][4:6], st["date"][6:], now,
                st["date"], "\n".join(ops), r, pct, st["P"], ma_tag, st["ma200"], st["Q"],
                pos["state"] or st["state"], pos["used"] if pos["used"] is not None else st["used"],
                pos["dca_win"], pos["tp"] if pos["tp"] is not None else st["tp"],
