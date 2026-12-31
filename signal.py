@@ -257,6 +257,33 @@ def instruction(st):
     return lines
 
 
+def write_site_data(rows, st, ops, now):
+    """生成静态仪表盘数据（docs/data.json），供 GitHub Pages 前端实时叠加行情使用。"""
+    dates = sorted(rows)
+    r_all = [rows[d][0] / rows[d][1] for d in dates]
+    win = 726  # 近3年滚动分位
+    hist = []
+    for i, d in enumerate(dates):
+        lo = max(0, i - win)
+        window = r_all[lo:i]
+        pct = (sum(1 for v in window if v < r_all[i]) / len(window) * 100) if window else 50.0
+        hist.append([d, round(r_all[i], 6), round(pct, 2), rows[d][0], rows[d][1]])
+    data = {
+        "updated_at": now,
+        "date": st["date"],
+        "thresholds": {k: CFG[k] for k in ("p_entry", "p_stop", "p_tp1", "p_tp2", "p_tp3", "p_clear", "p_clear_all")},
+        "live_codes": {"growth": "0.399673", "div": "2.H30269"},
+        "state": {"state": st["state"], "used": st["used"], "tp": st["tp"],
+                  "plan_days": st["plan_days"], "R": round(st["R"], 6),
+                  "P": st["P"], "Q": st["Q"], "ma200": st["ma200"]},
+        "instruction": ops,
+        "history": hist,
+    }
+    out = BASE / "docs" / "data.json"
+    out.parent.mkdir(exist_ok=True)
+    out.write_text(json.dumps(data, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
+
+
 def send_mail(subject, body):
     host, port = os.getenv("SMTP_HOST"), os.getenv("SMTP_PORT", "465")
     user, pwd, to = os.getenv("SMTP_USER"), os.getenv("SMTP_PASS"), os.getenv("MAIL_TO")
@@ -325,6 +352,7 @@ def main():
                CFG["p_clear_all"], gap(CFG["p_clear_all"])))
     report = BASE / "reports" / (st["date"] + ".md")
     report.write_text(head, encoding="utf-8")
+    write_site_data(rows, st, ops, now)
     first = ops[0].split("，")[0]
     subject = "[创50红利轮动] %s 明日操作：%s | R=%.4f" % (st["date"], first, r)
     sent = send_mail(subject, head)

@@ -10,6 +10,9 @@
 | `config.json` | 阈值、50 万资金参数、标的、数据源与异常阈值 |
 | `data/prices.csv` | 2014-06-18 起的官方日线种子（399673 + H30269），每天自动追加 |
 | `reports/` | 每日指令 Markdown 存档 |
+| `docs/index.html` | 实时仪表盘（GitHub Pages 页面） |
+| `docs/data.json` | 每日自动生成的全历史比值、分位、状态与指令 |
+| `docs/position.json` | **手动维护**的已投份数 / 止盈档位，Actions 不覆盖 |
 | `.github/workflows/daily_signal.yml` | 北京时间每周一至周五 15:40 定时运行 |
 
 ## 部署步骤（约 10 分钟）
@@ -45,6 +48,13 @@ python signal.py
 ```
 
 不配 SMTP 时只在终端打印并写 `reports/`，不会发邮件。
+
+## 网站（GitHub Pages，实时刷新 + 份数跟踪）
+
+- 启用：仓库 `Settings → Pages → Build and deployment → Source: Deploy from a branch → Branch: main / docs`，保存后得到 `https://guaguav1.github.io/A-50-/`。
+- 盘中每 30 秒通过东方财富 JSONP 实时取 399673 与 H30269 点位（零后端、零 CORS 代理、零密钥）；历史走势、近 3 年滚动分位、阈值距离、明日指令来自每日生成的 `docs/data.json`。
+- **盘中实时值只用于观察，不产生交易信号**；信号仍以 15:00 官方收盘 + 连续 5 日确认 + T+1 为准。
+- 份数跟踪：每执行一天半速定投，在 GitHub 网页编辑 `docs/position.json`，把 `used` 加 0.5（全速加 1.0），并更新 `as_of`；触发止盈时同步改 `tp`。每日自动任务不会覆盖该文件。
 
 ## 已知限制
 

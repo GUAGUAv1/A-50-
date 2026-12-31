@@ -1,0 +1,203 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>创50 ÷ 红利低波 · 实时温度计</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.js"></script>
+<style>
+:root{--bg:#f6f7f9;--card:#fff;--fg:#1f2329;--muted:#646a73;--line:#e5e6eb;--red:#d93026;--green:#1a9d5a;--blue:#245bdb;--amber:#c47b00;--soft:#f2f5fb}
+@media(prefers-color-scheme:dark){:root{--bg:#14161a;--card:#1d2026;--fg:#e8eaed;--muted:#9aa0a6;--line:#30343b;--red:#f0655c;--green:#38c47f;--blue:#7aa7ff;--amber:#e8a838;--soft:#262b34}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--fg);font:14px/1.6 -apple-system,BlinkMacSystemFont,"Segoe UI","Microsoft YaHei",sans-serif}
+.wrap{max-width:1040px;margin:0 auto;padding:24px 16px 48px}
+h1{font-size:22px;margin:0 0 4px;font-weight:600}h2{font-size:15px;margin:0 0 12px;font-weight:600}
+.sub{color:var(--muted);font-size:12px}
+.badge{display:inline-block;padding:2px 8px;border-radius:10px;font-size:12px;background:var(--soft);color:var(--blue);margin-left:8px}
+.badge.live{background:rgba(26,157,90,.12);color:var(--green)}
+.badge.warn{background:rgba(196,123,0,.12);color:var(--amber)}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px 18px;margin-bottom:14px}
+.grid{display:grid;gap:12px}.g4{grid-template-columns:repeat(4,minmax(0,1fr))}.g2{grid-template-columns:repeat(2,minmax(0,1fr))}
+@media(max-width:760px){.g4,.g2{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.metric{background:var(--soft);border-radius:10px;padding:12px 14px}
+.metric .l{color:var(--muted);font-size:12px}.metric .v{font-size:26px;font-weight:600;line-height:1.3}.metric .d{font-size:12px;color:var(--muted)}
+.up{color:var(--red)}.down{color:var(--green)}
+.therm{position:relative;height:56px;margin:26px 4px 8px}
+.rail{position:absolute;left:0;right:0;top:22px;height:8px;border-radius:4px;background:linear-gradient(90deg,var(--green),var(--blue) 45%,var(--amber) 72%,var(--red))}
+.mark{position:absolute;top:10px;width:1px;height:32px;background:var(--muted)}
+.mark span{position:absolute;top:34px;left:50%;transform:translateX(-50%);font-size:11px;color:var(--muted);white-space:nowrap}
+.dot{position:absolute;top:14px;width:24px;height:24px;border-radius:50%;background:var(--fg);border:3px solid var(--card);box-shadow:0 0 0 2px var(--fg);transform:translateX(-50%);transition:left .5s}
+.dot::after{content:attr(data-v);position:absolute;top:-28px;left:50%;transform:translateX(-50%);background:var(--fg);color:var(--card);padding:2px 6px;border-radius:5px;font-size:11px;white-space:nowrap}
+.op{background:var(--soft);border-left:3px solid var(--blue);border-radius:6px;padding:10px 12px;margin:6px 0;font-size:14px}
+.bar{height:10px;background:var(--line);border-radius:5px;overflow:hidden;margin:8px 0 4px}
+.bar>i{display:block;height:100%;background:var(--blue);border-radius:5px}
+table{width:100%;border-collapse:collapse;font-size:12px}th,td{text-align:right;padding:7px 6px;border-bottom:1px solid var(--line)}th:first-child,td:first-child{text-align:left}
+th{color:var(--muted);font-weight:500}.note{font-size:12px;color:var(--muted);margin-top:8px}
+.chartbox{position:relative;height:320px}
+.warnbox{background:rgba(196,123,0,.1);border:1px solid var(--amber);color:var(--amber);border-radius:8px;padding:8px 12px;font-size:12px;margin-bottom:14px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>创50 ÷ 红利低波 · 实时温度计 <span id="liveBadge" class="badge">加载中</span></h1>
+  <div class="sub">R = 创业板50(399673) ÷ 红利低波(H30269) · 官方价格指数口径 · <span id="updated"></span></div>
+  <div class="warnbox" style="margin-top:12px">盘中实时值仅用于观察，<b>不产生交易信号</b>。所有信号以 15:00 官方收盘价 + 连续 5 个交易日确认 + 次日(T+1)执行为准。</div>
+
+  <div class="grid g4" style="margin-bottom:14px">
+    <div class="metric"><div class="l">当前比值 R</div><div class="v" id="rVal">--</div><div class="d" id="rChg">--</div></div>
+    <div class="metric"><div class="l">近3年滚动分位</div><div class="v" id="pct3y">--</div><div class="d" id="pctAll">--</div></div>
+    <div class="metric"><div class="l">创业板50 (399673)</div><div class="v" id="pVal" style="font-size:21px">--</div><div class="d" id="pChg">--</div></div>
+    <div class="metric"><div class="l">红利低波 (H30269)</div><div class="v" id="qVal" style="font-size:21px">--</div><div class="d" id="qChg">--</div></div>
+  </div>
+
+  <div class="card">
+    <h2>阈值温度计（价格口径，固定参数不调）</h2>
+    <div class="therm" id="therm">
+      <div class="rail"></div>
+      <div class="dot" id="dot" data-v=""></div>
+    </div>
+    <div class="note" id="gaps">--</div>
+  </div>
+
+  <div class="grid g2">
+    <div class="card">
+      <h2>明日操作指令 <span class="sub" id="opDate"></span></h2>
+      <div id="ops"></div>
+      <div class="note">只发信号，不代下单；由你本人手动执行。</div>
+    </div>
+    <div class="card">
+      <h2>手动仓位跟踪</h2>
+      <div class="grid g2" style="margin-bottom:8px">
+        <div><div class="sub">状态</div><div style="font-size:18px;font-weight:600" id="posState">--</div></div>
+        <div><div class="sub">已投份数</div><div style="font-size:18px;font-weight:600" id="posUsed">--</div></div>
+      </div>
+      <div class="bar"><i id="posBar" style="width:0%"></i></div>
+      <div class="sub" id="posMeta">--</div>
+      <div class="note">份数由你手动维护：编辑仓库 <code>docs/position.json</code> 的 <code>used</code> 与 <code>tp</code>（半速 +0.5 / 全速 +1.0），每日自动任务不会覆盖它。</div>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>比值走势与近3年滚动分位</h2>
+    <div class="chartbox"><canvas id="chart"></canvas></div>
+    <div class="note">虚线为五条阈值：买入 0.208 ｜ 停投 0.260 ｜ 止盈①②③ 0.312 / 0.338 / 0.364</div>
+  </div>
+
+  <div class="card">
+    <h2>近 20 个交易日明细</h2>
+    <table><thead><tr><th>日期</th><th>创50</th><th>红利低波</th><th>比值 R</th><th>日变动</th><th>3年分位</th></tr></thead><tbody id="tbl"></tbody></table>
+  </div>
+
+  <div class="card sub">
+    数据口径：仅用官方价格指数 399673 与 H30269，绝不用 ETF 价格或全收益指数算 R（防口径漂移）。长期预期按 10~14% 记账；每周日看一次账户，不因 1~2 年跑输改参数；每年 1 月做一次锚点复核。<br>
+    仅供研究参考，不构成投资建议。历史回测与实时行情均不代表未来收益。
+  </div>
+</div>
+<script>
+const LO=0.10, HI=0.42, DATA_URL='data.json', POS_URL='position.json';
+let D=null, POS=null, chart=null, lastCloseR=null;
+const $=id=>document.getElementById(id);
+const fmt=(x,n=4)=>Number(x).toFixed(n);
+const cls=x=>x>0?'up':(x<0?'down':'');
+const sign=(x,n=2)=>(x>0?'+':'')+x.toFixed(n)+'%';
+function jsonp(url,cb){
+  return new Promise((res,rej)=>{
+    const name='__cb'+Math.random().toString(36).slice(2,10);
+    const s=document.createElement('script');
+    const t=setTimeout(()=>{s.remove();rej(new Error('timeout'))},8000);
+    window[name]=d=>{clearTimeout(t);s.remove();delete window[name];res(d)};
+    s.onerror=()=>{clearTimeout(t);s.remove();delete window[name];rej(new Error('network'))};
+    s.src=url+'&cb='+name;
+    document.head.appendChild(s);
+  });
+}
+function pctOf(r,arr){let n=0;for(const v of arr) if(v<r) n++;return n/arr.length*100;}
+function isSession(){
+  const d=new Date(), b=new Date(d.getTime()+8*3600*1000);
+  const w=b.getUTCDay(), hm=b.getUTCHours()*60+b.getUTCMinutes();
+  return w>=1&&w<=5&&((hm>=570&&hm<=690)||(hm>=780&&hm<=900));
+}
+function render(r,p,q,pChg,qChg,live){
+  const T=D.thresholds, hist=D.history, rs=hist.map(x=>x[1]), tail=rs.slice(-726);
+  const p3=pctOf(r,tail), pall=pctOf(r,rs);
+  const base=lastCloseR||r;
+  $('rVal').textContent=fmt(r);
+  $('rChg').innerHTML='较昨收 <span class="'+cls(r-base)+'">'+sign((r/base-1)*100)+'</span>';
+  $('pct3y').textContent=fmt(p3,1)+'%';
+  $('pctAll').textContent='全历史 '+fmt(pall,1)+'% 分位';
+  $('pVal').textContent=Number(p).toLocaleString('zh-CN',{minimumFractionDigits:2,maximumFractionDigits:2});
+  $('qVal').textContent=Number(q).toLocaleString('zh-CN',{minimumFractionDigits:2,maximumFractionDigits:2});
+  $('pChg').innerHTML='<span class="'+cls(pChg)+'">'+sign(pChg)+'</span>';
+  $('qChg').innerHTML='<span class="'+cls(qChg)+'">'+sign(qChg)+'</span>';
+  $('liveBadge').textContent=live?'盘中实时':'收盘数据';
+  $('liveBadge').className='badge'+(live?' live':'');
+  const pos=Math.max(0,Math.min(100,(r-LO)/(HI-LO)*100));
+  $('dot').style.left=pos+'%'; $('dot').dataset.v='R '+fmt(r);
+  $('gaps').textContent='距买入/恢复 '+fmt(T.p_entry)+'（需'+sign((T.p_entry/r-1)*100)+'） ｜ 停投 '+fmt(T.p_stop)+'（需'+sign((T.p_stop/r-1)*100)+'） ｜ 止盈① '+fmt(T.p_tp1)+'（需'+sign((T.p_tp1/r-1)*100)+'） ｜ 清仓 '+fmt(T.p_clear_all)+'（需'+sign((T.p_clear_all/r-1)*100)+'）';
+}
+function buildTherm(){
+  const th=$('therm'), T=D.thresholds;
+  [['买入',T.p_entry],['停投',T.p_stop],['止盈①',T.p_tp1],['止盈②',T.p_tp2],['止盈③',T.p_tp3]].forEach(([lab,v])=>{
+    const m=document.createElement('div');m.className='mark';
+    m.style.left=Math.max(0,Math.min(100,(v-LO)/(HI-LO)*100))+'%';
+    m.innerHTML='<span>'+lab+' '+fmt(v,3)+'</span>';th.appendChild(m);
+  });
+}
+function buildChart(){
+  const h=D.history.slice(-600);
+  const thLines={id:'thLines',afterDatasetsDraw(c){
+    const y=c.scales.y, ctx=c.ctx;
+    Object.values(D.thresholds).slice(0,5).forEach((v,i)=>{
+      const py=y.getPixelForValue(v); if(py< c.chartArea.top||py>c.chartArea.bottom)return;
+      ctx.save();ctx.strokeStyle=i===0?'#1a9d5a':'#9aa0a6';ctx.setLineDash([4,4]);ctx.lineWidth=1;
+      ctx.beginPath();ctx.moveTo(c.chartArea.left,py);ctx.lineTo(c.chartArea.right,py);ctx.stroke();ctx.restore();
+    });
+  }};
+  chart=new Chart($('chart'),{type:'line',plugins:[thLines],data:{
+    labels:h.map(x=>x[0].slice(4,6)+'-'+x[0].slice(6,8)),
+    datasets:[
+      {label:'比值 R',data:h.map(x=>x[1]),borderColor:'#245bdb',backgroundColor:'rgba(36,91,219,.08)',borderWidth:2,pointRadius:0,fill:true,yAxisID:'y',tension:.2},
+      {label:'近3年分位 %',data:h.map(x=>x[2]),borderColor:'#c47b00',borderWidth:1.5,pointRadius:0,yAxisID:'y1',tension:.2}
+    ]},options:{responsive:true,maintainAspectRatio:false,interaction:{mode:'index',intersect:false},
+      plugins:{legend:{display:true,position:'top'}},
+      scales:{x:{ticks:{maxTicksLimit:8}},y:{position:'left',min:LO,max:HI,title:{display:true,text:'比值 R'}},y1:{position:'right',min:0,max:100,grid:{display:false},title:{display:true,text:'分位 %'}}}}});
+}
+function buildTable(){
+  const h=D.history.slice(-20).reverse();
+  $('tbl').innerHTML=h.map((x,i)=>{
+    const prev=h[i+1];
+    const chg=prev?((x[1]/prev[1]-1)*100):0;
+    return '<tr><td>'+x[0].slice(0,4)+'-'+x[0].slice(4,6)+'-'+x[0].slice(6,8)+'</td><td>'+x[3].toFixed(2)+'</td><td>'+x[4].toFixed(2)+'</td><td>'+fmt(x[1])+'</td><td class="'+cls(chg)+'">'+sign(chg)+'</td><td>'+fmt(x[2],1)+'%</td></tr>';
+  }).join('');
+}
+function buildOps(){
+  $('opDate').textContent='（'+D.date.slice(0,4)+'-'+D.date.slice(4,6)+'-'+D.date.slice(6,8)+' 收盘信号）';
+  $('ops').innerHTML=D.instruction.map(s=>'<div class="op">'+s+'</div>').join('');
+  const u=POS?Number(POS.used):D.state.used;
+  $('posState').textContent=POS?POS.state:D.state.state;
+  $('posUsed').textContent=fmt(u,1)+' / 500 份';
+  $('posBar').style.width=(u/500*100)+'%';
+  $('posMeta').textContent='止盈档位 '+(POS?POS.tp:D.state.tp)+'/3 ｜ 仓位跟踪更新日 '+(POS?POS.as_of:'未设置')+' ｜ MA200 趋势过滤：'+(D.state.P<D.state.ma200?'创50低于MA200，半速':'全速');
+}
+async function refresh(){
+  try{
+    const [g,d]=await Promise.all([
+      jsonp('https://push2.eastmoney.com/api/qt/stock/get?secid=0.399673&fields=f43,f169,f170',''),
+      jsonp('https://push2.eastmoney.com/api/qt/stock/get?secid=2.H30269&fields=f43,f169,f170','')
+    ]);
+    const p=g.data.f43/100, q=d.data.f43/100, pc=g.data.f170/100, qc=d.data.f170/100;
+    if(p>0&&q>0) render(p/q,p,q,pc,qc,true);
+  }catch(e){render(D.state.P/D.state.Q,D.state.P,D.state.Q,0,0,false);}
+}
+(async()=>{
+  D=await (await fetch(DATA_URL)).json();
+  try{POS=await (await fetch(POS_URL)).json();}catch(e){POS=null;}
+  lastCloseR=D.state.R;
+  $('updated').textContent='官方数据截止 '+D.date.slice(0,4)+'-'+D.date.slice(4,6)+'-'+D.date.slice(6,8)+' ｜ 生成于 '+D.updated_at;
+  buildTherm();buildChart();buildTable();buildOps();
+  render(D.state.P/D.state.Q,D.state.P,D.state.Q,0,0,false);
+  refresh();
+  setInterval(()=>{if(isSession())refresh();},30000);
+})();
+</script>
+</body>
+</html>
