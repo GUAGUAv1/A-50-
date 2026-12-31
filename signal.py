@@ -332,7 +332,7 @@ def compute_curves(rows, tr_rows, pos):
     pc, pca, confirm = CFG["p_clear"], CFG["p_clear_all"], CFG["confirm"]
     win, def_days, pause_frac = CFG["dca_win"], CFG["def_scale_in"], CFG["pause_frac"]
     money = (1.023) ** (1 / 242) - 1
-    start_cap = 1_000_000.0
+    start_cap = float(pos.get("capital", 1_000_000.0))
     H, C, cash = start_cap / Q[0], 0.0, 0.0
     state, unit, used, tp, stopped = "WAIT", 0.0, 0.0, 0, False
     plan, pend = None, None
