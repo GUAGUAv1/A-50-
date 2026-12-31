@@ -415,22 +415,56 @@ def compute_curves(rows, tr_rows, pos):
     div_tr = [v / Q[0] * 100 for v in Q]
     growth_tr = [v / P[0] * 100 for v in P]
     strat = [v / nav[0] * 100 for v in nav]
+    def _round_attr(ret, g, dv, avg_cash, avg_gw, months):
+        """按确定性规则生成本轮盈亏状态、主要影响因素与原因说明。"""
+        st = "盈利" if ret >= 0 else "亏损"
+        f = []
+        if (g - ret) * 100 > 8 and avg_gw < 0.45:
+            f.append("⚠️ 慢买保费（跑输创50）：区间平均创50敞口仅 %.0f%%、现金 %.0f%%，创50同期 %+.1f%% 而策略 %+.1f%%——建仓偏慢错过部分主升/反弹段，是体感换收益的设计代价" % (avg_gw * 100, avg_cash * 100, g * 100, ret * 100))
+        if (ret - g) * 100 > 8 and (ret - dv) * 100 > 8:
+            f.append("✅ 避跌+高位止盈：区间创50 %+.1f%%、红利 %+.1f%%，策略 %+.1f%%——低敞口避开深跌、分档止盈兑现是主要贡献" % (g * 100, dv * 100, ret * 100))
+        if g < 0 and dv > 0:
+            f.append("🛡 红利腿对冲：创50 %+.1f%% 的下跌由红利 %+.1f%% 与现金利息对冲" % (g * 100, dv * 100))
+        if g < 0 and dv < 0 and ret > 0:
+            f.append("🛡 双腿皆跌仍为正：低敞口 + 现金利息 %.1f%%/年 保住正收益" % (2.3))
+        if not f:
+            f.append("➖ 常规轮动：策略 %+.1f%% 介于两腿（创50 %+.1f%% / 红利 %+.1f%%）之间，为慢买摊成本与再平衡的常规结果" % (ret * 100, g * 100, dv * 100))
+        factor = f[0].split("：")[0]
+        reason = "；".join(f)
+        return st, factor, reason
+
     rounds = []
     cur = None
+    def _mk_round(n, s, e):
+        i0 = dates.index(s)
+        i1 = dates.index(e) if e else N - 1
+        ret = strat[i1] / strat[i0] - 1
+        g = P[i1] / P[i0] - 1
+        dv = Q[i1] / Q[i0] - 1
+        seg_w = weights[i0:i1 + 1]
+        avg_gw = sum(w[0] for w in seg_w) / max(1, len(seg_w))
+        avg_cash = sum(w[2] for w in seg_w) / max(1, len(seg_w))
+        seg = strat[i0:i1 + 1]
+        pk = seg[0]; mdd = 0.0
+        for v in seg:
+            pk = max(pk, v); mdd = min(mdd, v / pk - 1)
+        months = (i1 - i0) / 21.0
+        st, factor, reason = _round_attr(ret, g, dv, avg_cash, avg_gw, months)
+        return {"n": n, "s": s, "e": e,
+                "ret": round(ret * 100, 1), "pnl": round(ret * start_cap),
+                "days": i1 - i0, "months": round(months, 1),
+                "state": st, "factor": factor, "reason": reason,
+                "g": round(g * 100, 1), "dv": round(dv * 100, 1),
+                "avg_gw": round(avg_gw * 100, 1), "avg_cash": round(avg_cash * 100, 1),
+                "mdd": round(mdd * 100, 1)}
     for ev in events:
         if ev["action"] == "START":
             cur = ev["date"]
         elif ev["action"] == "CLEAR" and cur:
-            i0, i1 = dates.index(cur), dates.index(ev["date"])
-            ret = strat[i1] / strat[i0] - 1
-            rounds.append({"n": len(rounds) + 1, "s": cur, "e": ev["date"],
-                           "ret": round(ret * 100, 1), "pnl": round(ret * start_cap)})
+            rounds.append(_mk_round(len(rounds) + 1, cur, ev["date"]))
             cur = None
     if cur:
-        i0 = dates.index(cur)
-        ret = strat[-1] / strat[i0] - 1
-        rounds.append({"n": len(rounds) + 1, "s": cur, "e": None,
-                       "ret": round(ret * 100, 1), "pnl": round(ret * start_cap)})
+        rounds.append(_mk_round(len(rounds) + 1, cur, None))
 
     return {
         "dates": dates,
