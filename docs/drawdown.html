@@ -1,0 +1,676 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>回撤幅度与修复时间 · 可缩放联动图表 | A-50-</title>
+<style>
+  :root{
+    --bg:#f6f7f9; --card:#ffffff; --line:#e4e7ec; --text:#1f2937; --sub:#667085;
+    --red:#d64545; --green:#1f9d68; --blue:#2b6fd6; --amber:#d9822b; --violet:#7c5cbf;
+    --accent:#2b6fd6; --soft:#eef3fb;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--text);font:13px/1.55 -apple-system,"Segoe UI","Microsoft YaHei",sans-serif}
+  .wrap{max-width:1440px;margin:0 auto;padding:18px 20px 40px}
+  header{display:flex;flex-wrap:wrap;align-items:baseline;gap:12px;margin-bottom:14px}
+  h1{font-size:20px;margin:0;font-weight:700}
+  .meta{color:var(--sub);font-size:12px}
+  .toolbar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;background:var(--card);border:1px solid var(--line);
+    border-radius:10px;padding:10px 12px;margin-bottom:12px}
+  .toolbar .group{display:flex;align-items:center;gap:6px;padding-right:10px;margin-right:2px;border-right:1px solid var(--line)}
+  .toolbar .group:last-child{border-right:0}
+  .lbl{color:var(--sub);font-size:12px;white-space:nowrap}
+  button{font:inherit;font-size:12px;padding:5px 10px;border:1px solid var(--line);border-radius:6px;background:#fff;
+    color:var(--text);cursor:pointer;white-space:nowrap;transition:.12s}
+  button:hover{border-color:#c5d2e6;background:var(--soft)}
+  button.on{background:var(--accent);border-color:var(--accent);color:#fff}
+  button.sm{padding:4px 8px}
+  .zread{font-variant-numeric:tabular-nums;color:var(--sub);font-size:12px;min-width:172px;text-align:center}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:12px 14px;margin-bottom:12px;position:relative}
+  .card h2{font-size:14px;margin:0 0 4px;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+  .card .desc{color:var(--sub);font-size:11.5px;margin:0 0 8px}
+  .legend{display:flex;gap:14px;flex-wrap:wrap;font-size:11.5px;margin-left:auto}
+  .legend span{display:inline-flex;align-items:center;gap:5px;cursor:pointer;user-select:none}
+  .legend i{width:10px;height:10px;border-radius:2px;display:inline-block}
+  .legend .off{opacity:.35}
+  .chartbox{position:relative;width:100%;height:300px}
+  canvas{display:block;width:100%;height:100%;touch-action:none}
+  .brush{position:absolute;border:1px dashed var(--accent);background:rgba(43,111,214,.10);pointer-events:none;display:none}
+  .tip{position:absolute;pointer-events:none;background:rgba(24,32,44,.95);color:#f3f6fb;border-radius:8px;
+    padding:9px 11px;font-size:11.5px;line-height:1.55;box-shadow:0 6px 22px rgba(0,0,0,.18);
+    z-index:20;display:none;max-width:320px;min-width:220px;font-variant-numeric:tabular-nums}
+  .tip b{color:#fff}
+  .tip .row{display:flex;justify-content:space-between;gap:14px}
+  .tip .hr{border-top:1px solid rgba(255,255,255,.15);margin:5px 0}
+  .tip .k{color:#a9b6c9}
+  .layout-stack .charts{display:flex;flex-direction:column;gap:12px}
+  .layout-side .charts{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+  .layout-side .chartbox{height:360px}
+  .layout-tabs .charts{display:block}
+  .layout-tabs .card[data-pane="1"]{display:none}
+  .layout-tabs.tab2 .card[data-pane="0"]{display:none}
+  .layout-tabs.tab2 .card[data-pane="1"]{display:block}
+  .navbox{height:64px;border-top:1px solid var(--line);margin-top:8px;padding-top:6px}
+  .navbox .navtitle{font-size:11px;color:var(--sub);margin-bottom:2px;display:flex;justify-content:space-between}
+  .tables{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+  .tblwrap{max-height:280px;overflow:auto;border:1px solid var(--line);border-radius:8px}
+  table{width:100%;border-collapse:collapse;font-size:11.5px;font-variant-numeric:tabular-nums}
+  th{position:sticky;top:0;background:#f2f5f9;color:var(--sub);font-weight:600;text-align:left;padding:6px 8px;border-bottom:1px solid var(--line);white-space:nowrap}
+  td{padding:5px 8px;border-bottom:1px solid #f0f2f5;white-space:nowrap}
+  tbody tr{cursor:pointer}
+  tbody tr:hover{background:var(--soft)}
+  tbody tr.sel{background:#e3edfc}
+  .tag{display:inline-block;padding:1px 6px;border-radius:4px;font-size:10.5px;font-weight:600;color:#fff}
+  .tag.START{background:var(--green)} .tag.STOP{background:#8792a2} .tag.TP{background:var(--amber)} .tag.CLEAR{background:var(--red)}
+  .hint{color:var(--sub);font-size:11.5px;margin-top:10px;line-height:1.7}
+  .hint code{background:#eef1f5;padding:1px 4px;border-radius:3px}
+  .stat{display:flex;gap:16px;flex-wrap:wrap;margin-top:6px;font-size:12px;color:var(--sub)}
+  .stat b{color:var(--text)}
+  @media(max-width:980px){.layout-side .charts,.tables{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>回撤幅度与修复时间 · 可缩放联动图表</h1>
+    <span class="meta" id="meta">--</span>
+    <a href="index.html" style="margin-left:auto;font-size:12px;color:#2b6fd6;text-decoration:none;border:1px solid #d0d9ea;border-radius:6px;padding:4px 10px;background:#fff">← 返回实时温度计</a>
+  </header>
+
+  <div class="toolbar">
+    <div class="group">
+      <span class="lbl">缩放</span>
+      <button id="btnIn" title="放大（或以鼠标滚轮放大）">＋ 放大</button>
+      <button id="btnOut" title="缩小（或以鼠标滚轮缩小）">－ 缩小</button>
+      <button id="btnReset">全期</button>
+      <span class="zread" id="zread">--</span>
+    </div>
+    <div class="group">
+      <span class="lbl">区间</span>
+      <button class="preset" data-y="3">近3年</button>
+      <button class="preset" data-y="1">近1年</button>
+      <button class="preset" data-y="2026">2026年</button>
+      <button class="preset" data-y="dca">当前定投轮</button>
+    </div>
+    <div class="group">
+      <span class="lbl">拖动</span>
+      <button id="modeBrush" class="on">框选缩放</button>
+      <button id="modePan">平移</button>
+    </div>
+    <div class="group">
+      <span class="lbl">布局</span>
+      <button class="lay on" data-lay="stack">上下同时</button>
+      <button class="lay" data-lay="side">并排同时</button>
+      <button class="lay" data-lay="tabs">切换单图</button>
+    </div>
+    <div class="group" id="tabBtns" style="display:none">
+      <button id="tab0" class="on">回撤幅度</button>
+      <button id="tab1">修复时间</button>
+    </div>
+  </div>
+
+  <div class="card" style="padding:10px 14px">
+    <div class="stat" id="statBar">--</div>
+    <div class="navbox">
+      <div class="navtitle"><span>全期缩略导航 · 拖动蓝框平移，拖动边缘缩放</span><span id="navRange">--</span></div>
+      <div style="height:44px"><canvas id="navCanvas"></canvas></div>
+    </div>
+  </div>
+
+  <div id="layoutRoot" class="layout-stack">
+    <div class="charts">
+      <div class="card" data-pane="0" id="card0">
+        <h2>① 回撤幅度图 <span class="meta" style="font-weight:400">相对历史最高净值的回撤（%）</span>
+          <span class="legend" id="legend0"></span>
+        </h2>
+        <p class="desc">三条曲线同坐标对照；竖虚线为关键动作，阴影为当前选中的回撤阶段。悬停或框选后两图同步。</p>
+        <div class="chartbox" id="box0">
+          <canvas id="cv0"></canvas><div class="brush" id="brush0"></div><div class="tip" id="tip0"></div>
+        </div>
+      </div>
+      <div class="card" data-pane="1" id="card1">
+        <h2>② 修复时间图 <span class="meta" style="font-weight:400">水下持续交易日 · 显著回撤（≥3%）的修复耗时</span>
+          <span class="legend" id="legend1"></span>
+        </h2>
+        <p class="desc">细线为每日「距前高已水下天数」，柱为每轮回撤从峰值到收复新高的总耗时（柱顶标注回撤幅度）；点击柱可锁定对应阶段。</p>
+        <div class="chartbox" id="box1">
+          <canvas id="cv1"></canvas><div class="brush" id="brush1"></div><div class="tip" id="tip1"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="tables">
+    <div class="card">
+      <h2>阶段事件与定投额度 <span class="meta" id="evCount" style="font-weight:400"></span></h2>
+      <p class="desc">仅显示当前缩放窗口内的事件；点击行可放大到该事件附近，并同步高亮两图。</p>
+      <div class="tblwrap"><table><thead><tr><th>日期</th><th>动作</th><th>触发R</th><th>策略回撤</th><th>水下日</th><th>操作 / 定投额度</th></tr></thead>
+      <tbody id="evBody"></tbody></table></div>
+    </div>
+    <div class="card">
+      <h2>显著回撤与修复阶段 <span class="meta" id="epCount" style="font-weight:400"></span></h2>
+      <p class="desc">按当前聚焦序列筛选 ≥3% 的回撤阶段；点击行即放大到「峰值→修复」区间并联动高亮。</p>
+      <div class="tblwrap"><table><thead><tr><th>峰值日</th><th>谷底日</th><th>修复日</th><th>最大回撤</th><th>水下日</th><th>谷底后修复</th></tr></thead>
+      <tbody id="epBody"></tbody></table></div>
+    </div>
+  </div>
+
+  <p class="hint">
+    操作说明：滚轮以光标为中心缩放；在图上拖动可<strong>框选区间</strong>或<strong>平移</strong>；底部缩略条可快速定位；两图共享同一时间窗口与十字光标，坐标、刻度和提示信息随缩放实时重算。
+    数据来自 <code>data.json</code>（每日 15:40 自动更新，与本页实时同步）（399673 ÷ 官方 H30269 价格指数算信号，盈亏按全收益口径回算）。
+    仅供研究参考，不构成投资建议；下单由你手动执行。
+  </p>
+</div>
+
+<script>
+async function boot(){
+const resp = await fetch('data.json?t=' + Date.now(), {cache:'no-store'});
+if(!resp.ok) throw new Error('data.json HTTP ' + resp.status);
+const d = await resp.json(), c = d.curves;
+const RAW = {
+  dates: c.dates, R: d.history.map(x => x[1]),
+  strategy: c.strategy, div_tr: c.div_tr, growth_tr: c.growth_tr,
+  weights: c.weights, events: c.events, stats: c.stats, updated_at: d.updated_at
+};
+const DATES = RAW.dates, N = DATES.length;
+const R_ARR = RAW.R;
+const SER = [
+  {key:'strategy', name:'本策略 v2.2', color:'#d64545'},
+  {key:'div_tr',   name:'红利低波全收益', color:'#1f9d68'},
+  {key:'growth_tr',name:'创50全收益', color:'#2b6fd6'}
+];
+const PAD = {L:64, R:20, T:22, B:30};
+const NAV = {}, DD = {}, UW = {}, PEAK = {}, EP = {};
+SER.forEach(s=>{
+  EP[s.key] = [];
+  const v = RAW[s.key];
+  const dd = new Array(N), uw = new Array(N), pk = new Array(N);
+  let peak = v[0], peakI = 0, maxdd = 0, troughI = 0;
+  for(let i=0;i<N;i++){
+    if(v[i] >= peak){
+      if(maxdd <= -0.03){
+        EP[s.key].push({s:peakI+1, t:troughI, e:i, dd:maxdd, total:i-peakI, rec:i-troughI, ongoing:false});
+      }
+      peak = v[i]; peakI = i; maxdd = 0; troughI = i;
+      dd[i] = 0; uw[i] = 0; pk[i] = peakI;
+    } else {
+      const d = v[i]/peak - 1;
+      if(d < maxdd){ maxdd = d; troughI = i; }
+      dd[i] = d; uw[i] = i - peakI; pk[i] = peakI;
+    }
+  }
+  if(maxdd <= -0.03){
+    EP[s.key].push({s:peakI+1, t:troughI, e:N-1, dd:maxdd, total:N-1-peakI, rec:N-1-troughI, ongoing:true});
+  }
+  NAV[s.key]=v; DD[s.key]=dd; UW[s.key]=uw; PEAK[s.key]=pk;
+});
+EP.strategy = EP.strategy || [];
+SER.forEach(s=>EP[s.key] = EP[s.key].filter(e=>e.total>=2));
+
+const EV = {};
+RAW.events.forEach(e=>EV[e.date]=e);
+const W = RAW.weights;
+
+let view = [0, N-1];
+let focus = 'strategy';
+let hidden = new Set();
+let hoverI = null, lockEp = null, activeTip = null;
+let mode = 'brush', layout = 'stack', activeTab = 0;
+
+const $ = id => document.getElementById(id);
+const cv = [$('cv0'), $('cv1')], box = [$('box0'), $('box1')], tip = [$('tip0'), $('tip1')], brush = [$('brush0'), $('brush1')];
+const ctx = cv.map(c=>c.getContext('2d'));
+const navCv = $('navCanvas'), navCtx = navCv.getContext('2d');
+
+function dstr(i){const d=DATES[i];return d.slice(0,4)+'-'+d.slice(4,6)+'-'+d.slice(6,8);}
+function shortDate(i){const d=DATES[i];return d.slice(2,4)+'/'+d.slice(4,6)+'/'+d.slice(6,8);}
+function dtIndex(s){return DATES.indexOf(s);}
+function niceStep(raw){
+  const p = Math.pow(10, Math.floor(Math.log10(raw)));
+  const n = raw/p;
+  return (n<=1?1:n<=2?2:n<=2.5?2.5:n<=5?5:10)*p;
+}
+function clamp(v,a,b){return Math.max(a,Math.min(b,v));}
+function plotW(w){return Math.max(80, w - PAD.L - PAD.R);}
+function xOf(i,w){return PAD.L + (i-view[0])/(view[1]-view[0])*plotW(w);}
+function iOf(x,w){return view[0] + (x-PAD.L)/plotW(w)*(view[1]-view[0]);}
+
+function sizeCanvas(c, boxEl){
+  const r = boxEl.getBoundingClientRect();
+  const dpr = Math.min(window.devicePixelRatio||1, 2);
+  c.width = Math.round(r.width*dpr); c.height = Math.round(r.height*dpr);
+  c.getContext('2d').setTransform(dpr,0,0,dpr,0,0);
+  return {w:r.width, h:r.height};
+}
+let SZ = [null,null], SZNAV=null;
+
+function setView(a,b){
+  const span = Math.max(19, Math.min(N-1, Math.round(b)-Math.round(a)));
+  let i0 = Math.round(a);
+  if(i0 < 0) i0 = 0;
+  if(i0 + span > N-1) i0 = N-1-span;
+  view = [i0, i0+span];
+  if(hoverI!==null) hoverI = clamp(hoverI, view[0], view[1]);
+  render();
+}
+function zoomAt(idx, factor){
+  const span = view[1]-view[0];
+  const ns = clamp(Math.round(span*factor), 19, N-1);
+  const frac = (idx-view[0])/span;
+  setView(idx - frac*ns, idx - frac*ns + ns);
+}
+function resetView(){view=[0,N-1];lockEp=null;render();}
+function panBy(di){setView(view[0]+di, view[1]+di);}
+
+function xTicks(w){
+  const span = view[1]-view[0];
+  const out = [];
+  let stepDays;
+  if(span > 1600) stepDays = 242*2;
+  else if(span > 800) stepDays = 242;
+  else if(span > 300) stepDays = 121;
+  else if(span > 120) stepDays = 61;
+  else if(span > 45) stepDays = 21;
+  else stepDays = 10;
+  const first = Math.ceil(view[0]/stepDays)*stepDays;
+  for(let i=first;i<=view[1];i+=stepDays) if(i>=0&&i<N) out.push(i);
+  return out;
+}
+function drawXAxis(c,w,h,ctx2){
+  ctx2.strokeStyle='#eef1f5'; ctx2.lineWidth=1;
+  ctx2.fillStyle='#667085'; ctx2.font='11px -apple-system,Segoe UI,sans-serif';
+  ctx2.textAlign='center'; ctx2.textBaseline='top';
+  xTicks(w).forEach(i=>{
+    const x=xOf(i,w);
+    ctx2.beginPath();ctx2.moveTo(x,PAD.T);ctx2.lineTo(x,h-PAD.B);ctx2.stroke();
+    ctx2.fillText(shortDate(i), x, h-PAD.B+7);
+  });
+  ctx2.strokeStyle='#d0d5dd';
+  ctx2.beginPath();ctx2.moveTo(PAD.L,h-PAD.B);ctx2.lineTo(w-PAD.R,h-PAD.B);ctx2.stroke();
+}
+function yTickVals(min,max,want){
+  const step = niceStep((max-min)/want);
+  const out=[];
+  for(let v=Math.ceil(min/step)*step; v<=max+step*1e-9; v+=step) out.push(Math.round(v*1e8)/1e8);
+  return {step, vals:out};
+}
+function maxEpBarInView(){
+  let m=0;
+  for(const e of EP[focus]){
+    const end = e.ongoing ? N-1 : e.e;
+    if(end>=view[0] && e.s<=view[1]) m=Math.max(m,e.total);
+  }
+  return m;
+}
+function drawEvents(c,w,h,ctx2){
+  Object.keys(EV).forEach(d=>{
+    const i = dtIndex(d);
+    if(i===undefined || i<view[0] || i>view[1]) return;
+    const x = xOf(i,w), e=EV[d];
+    const col = e.action==='START'?'#1f9d68':e.action==='CLEAR'?'#d64545':e.action==='TP'?'#d9822b':'#8792a2';
+    ctx2.save();ctx2.setLineDash([3,3]);ctx2.strokeStyle=col;ctx2.globalAlpha=.62;ctx2.lineWidth=1;
+    ctx2.beginPath();ctx2.moveTo(x,PAD.T);ctx2.lineTo(x,h-PAD.B);ctx2.stroke();ctx2.restore();
+    if(view[1]-view[0] <= 900){
+      ctx2.fillStyle=col;ctx2.font='bold 9.5px sans-serif';ctx2.textAlign='center';ctx2.textBaseline='top';
+      ctx2.fillText(e.action, x, PAD.T-13);
+    }
+  });
+}
+function drawHighlight(c,w,h,ctx2){
+  if(!lockEp) return;
+  const a = Math.max(lockEp.s, view[0]), b = Math.min(lockEp.ongoing?N-1:lockEp.e, view[1]);
+  if(b<a) return;
+  const x1=xOf(a,w), x2=xOf(b,w);
+  ctx2.fillStyle='rgba(124,92,191,.10)';ctx2.fillRect(x1,PAD.T,x2-x1,h-PAD.B-PAD.T);
+  ctx2.strokeStyle='rgba(124,92,191,.55)';ctx2.setLineDash([4,3]);ctx2.lineWidth=1;
+  [lockEp.s, lockEp.t, lockEp.ongoing?N-1:lockEp.e].forEach(i=>{
+    if(i<view[0]||i>view[1]) return;
+    const x=xOf(i,w);ctx2.beginPath();ctx2.moveTo(x,PAD.T);ctx2.lineTo(x,h-PAD.B);ctx2.stroke();
+  });
+  ctx2.setLineDash([]);
+}
+
+function render0(){
+  const {w,h}=SZ[0], g=ctx[0]; g.clearRect(0,0,w,h);
+  let lo=0;
+  for(const s of SER) if(!hidden.has(s.key))
+    for(let i=view[0];i<=view[1];i++) lo=Math.min(lo, DD[s.key][i]);
+  const step = niceStep(Math.max(0.01, -lo/4)*1.25);
+  const yMin = -Math.ceil(-lo/step)*step;
+  const yOf = v => PAD.T + (0-v)/(0-yMin)*(h-PAD.B-PAD.T);
+  drawXAxis(0,w,h,g); drawHighlight(0,w,h,g);
+  g.font='11px sans-serif';g.textAlign='right';g.textBaseline='middle';g.fillStyle='#667085';
+  for(let v=0; v>=yMin-step*1e-9; v-=step){
+    const y=yOf(v);
+    g.strokeStyle = v===0?'#c9d1dc':'#eef1f5';g.lineWidth=v===0?1.2:1;
+    g.beginPath();g.moveTo(PAD.L,y);g.lineTo(w-PAD.R,y);g.stroke();
+    g.fillText((v*100).toFixed(step<0.01?1:0)+'%', PAD.L-8, y);
+  }
+  drawEvents(0,w,h,g);
+  // 面积 + 曲线（先画背景两腿，最后画策略）
+  const order=[...SER].sort((a,b)=>a.key==='strategy'?1:b.key==='strategy'?-1:0);
+  order.forEach(s=>{
+    if(hidden.has(s.key)) return;
+    const arr=DD[s.key];
+    g.beginPath();
+    for(let i=view[0];i<=view[1];i++){
+      const x=xOf(i,w), y=yOf(arr[i]);
+      i===view[0]?g.moveTo(x,y):g.lineTo(x,y);
+    }
+    if(s.key===focus){
+      const grad=g.createLinearGradient(0,PAD.T,0,h-PAD.B);
+      grad.addColorStop(0,'rgba(214,69,69,.03)');grad.addColorStop(1,'rgba(214,69,69,.16)');
+      g.lineTo(xOf(view[1],w),yOf(0));g.lineTo(xOf(view[0],w),yOf(0));g.closePath();
+      g.fillStyle=grad;g.fill();
+      g.beginPath();
+      for(let i=view[0];i<=view[1];i++){
+        const x=xOf(i,w), y=yOf(arr[i]);
+        i===view[0]?g.moveTo(x,y):g.lineTo(x,y);
+      }
+    }
+    g.strokeStyle=s.color;g.lineWidth=s.key===focus?2.1:1.35;
+    g.globalAlpha=s.key===focus?1:0.72;g.stroke();g.globalAlpha=1;
+  });
+  drawCross(0,w,h,g,yOf,'dd');
+}
+function render1(){
+  const {w,h}=SZ[1], g=ctx[1]; g.clearRect(0,0,w,h);
+  const maxBar = maxEpBarInView();
+  let maxUW=0;
+  for(let i=view[0];i<=view[1];i++) maxUW=Math.max(maxUW, UW[focus][i]);
+  const step = niceStep(Math.max(maxBar,maxUW,20)/4*1.15);
+  const yMax = Math.ceil(Math.max(maxBar,maxUW,10)/step)*step;
+  const yOf = v => h-PAD.B - v/yMax*(h-PAD.B-PAD.T);
+  drawXAxis(1,w,h,g); drawHighlight(1,w,h,g);
+  g.font='11px sans-serif';g.textAlign='right';g.textBaseline='middle';g.fillStyle='#667085';
+  for(let v=0;v<=yMax+step*1e-9;v+=step){
+    const y=yOf(v);
+    g.strokeStyle=v===0?'#c9d1dc':'#eef1f5';g.lineWidth=v===0?1.2:1;
+    g.beginPath();g.moveTo(PAD.L,y);g.lineTo(w-PAD.R,y);g.stroke();
+    g.fillText(String(Math.round(v)),PAD.L-8,y);
+  }
+  g.textAlign='left';g.textBaseline='top';g.fillStyle='#98a2b3';g.font='10px sans-serif';
+  g.fillText('交易日',PAD.L+3,PAD.T-12);
+  drawEvents(1,w,h,g);
+  // 细线：每日水下天数
+  g.beginPath();
+  for(let i=view[0];i<=view[1];i++){
+    const x=xOf(i,w), y=yOf(UW[focus][i]);
+    i===view[0]?g.moveTo(x,y):g.lineTo(x,y);
+  }
+  g.strokeStyle=SER.find(s=>s.key===focus).color;g.globalAlpha=.42;g.lineWidth=1.4;g.stroke();g.globalAlpha=1;
+  // 柱：显著回撤阶段修复耗时
+  const eps=EP[focus];
+  eps.forEach(e=>{
+    const end=e.ongoing?N-1:e.e;
+    if(end<view[0]||e.s>view[1]) return;
+    const x=xOf(end,w), y=yOf(e.total), y0=yOf(0), bw=clamp(plotW(w)/Math.max(18,(view[1]-view[0])/14),4,16);
+    const isSel = lockEp===e;
+    g.fillStyle = e.ongoing ? '#d9822b' : (isSel?'#7c5cbf':SER.find(s=>s.key===focus).color);
+    g.globalAlpha = isSel?1:(e.ongoing?.85:.62);
+    g.fillRect(x-bw/2, y, bw, Math.max(1,y0-y));
+    g.globalAlpha=1;
+    if(view[1]-view[0] <= 700){
+      g.fillStyle='#475467';g.font='10px sans-serif';g.textAlign='center';g.textBaseline='bottom';
+      g.fillText((e.dd*100).toFixed(1)+'%', x, y-2);
+    }
+  });
+  drawCross(1,w,h,g,yOf,'uw');
+}
+function drawCross(k,w,h,g,yOf,mode_){
+  if(hoverI===null || hoverI<view[0] || hoverI>view[1]) return;
+  const x=xOf(hoverI,w);
+  g.save();g.strokeStyle='#344054';g.globalAlpha=.55;g.setLineDash([3,3]);g.lineWidth=1;
+  g.beginPath();g.moveTo(x,PAD.T);g.lineTo(x,h-PAD.B);g.stroke();g.restore();
+  const drawDot=(y,col)=>{
+    g.beginPath();g.arc(x,y,3.6,0,Math.PI*2);g.fillStyle=col;g.fill();
+    g.strokeStyle='#fff';g.lineWidth=1.5;g.stroke();
+  };
+  if(mode_==='dd'){
+    SER.forEach(s=>{if(!hidden.has(s.key)) drawDot(yOf(DD[s.key][hoverI]),s.color);});
+  } else {
+    drawDot(yOf(UW[focus][hoverI]), SER.find(s=>s.key===focus).color);
+  }
+}
+function renderNav(){
+  if(!SZNAV) return;
+  const {w,h}=SZNAV,g=navCtx;g.clearRect(0,0,w,h);
+  const pad=6, pw=w-pad*2, ph=h-14;
+  const yOf=v=>pad+(-v)/0.25*ph;
+  const v=DD.strategy;
+  g.beginPath();
+  for(let i=0;i<N;i+=3){
+    const x=pad+i/(N-1)*pw, y=yOf(v[i]);
+    i===0?g.moveTo(x,y):g.lineTo(x,y);
+  }
+  g.strokeStyle='#d64545';g.lineWidth=1;g.stroke();
+  const a=pad+view[0]/(N-1)*pw, b=pad+view[1]/(N-1)*pw;
+  g.fillStyle='rgba(43,111,214,.14)';g.fillRect(a,pad,b-a,ph);
+  g.strokeStyle='#2b6fd6';g.lineWidth=1.5;g.strokeRect(a,pad,b-a,ph);
+  $('navRange').textContent=dstr(view[0])+' ~ '+dstr(view[1])+'（'+(view[1]-view[0]+1)+' 个交易日）';
+}
+function render(){
+  SZ=[sizeCanvas(cv[0],box[0]), sizeCanvas(cv[1],box[1])];
+  SZNAV=sizeCanvas(navCv, navCv.parentElement);
+  render0();render1();renderNav();
+  buildLegends();updateReadout();updateTables();updateTips();
+}
+function updateReadout(){
+  $('zread').textContent=dstr(view[0])+' ~ '+dstr(view[1]);
+  const st=RAW.stats;
+  $('statBar').innerHTML =
+    '<span>全期 <b>'+dstr(0)+' ~ '+dstr(N-1)+'</b>（'+N+' 日）</span>'+
+    '<span>策略 年化 <b>'+st.strategy.cagr+'%</b> / 夏普 <b>'+st.strategy.sharpe+'</b> / 最大回撤 <b>'+st.strategy.mdd+'%</b></span>'+
+    '<span>红利全收益 年化 <b>'+st.div_tr.cagr+'%</b></span>'+
+    '<span>创50全收益 年化 <b>'+st.growth_tr.cagr+'%</b></span>'+
+    '<span>聚焦序列 <b style="color:'+SER.find(s=>s.key===focus).color+'">'+SER.find(s=>s.key===focus).name+'</b></span>';
+  $('navRange').textContent=dstr(view[0])+' ~ '+dstr(view[1])+'（'+(view[1]-view[0]+1)+' 个交易日）';
+}
+function updateTables(){
+  const evRows = Object.keys(EV).map(d=>dtIndex(d)).filter(i=>i!==undefined && i>=view[0] && i<=view[1]).sort((a,b)=>a-b);
+  $('evCount').textContent='（窗口内 '+evRows.length+' 条）';
+  $('evBody').innerHTML = evRows.map(i=>{
+    const e=EV[DATES[i]];
+    return '<tr data-i="'+i+'"><td>'+dstr(i)+'</td><td><span class="tag '+e.action+'">'+e.action+'</span></td>'+
+      '<td>'+e.R.toFixed(4)+'</td><td>'+(DD.strategy[i]*100).toFixed(2)+'%</td><td>'+UW.strategy[i]+'</td>'+
+      '<td>'+e.note.replace(/</g,'&lt;')+'</td></tr>';
+  }).join('') || '<tr><td colspan="6" style="color:#98a2b3">当前窗口无关键事件</td></tr>';
+  const eps = EP[focus].filter(e=>{
+    const end=e.ongoing?N-1:e.e;
+    return end>=view[0] && e.s<=view[1];
+  }).sort((a,b)=>a.s-b.s);
+  $('epCount').textContent='（'+SER.find(s=>s.key===focus).name+' · 窗口内 '+eps.length+' 段）';
+  $('epBody').innerHTML = eps.map(e=>{
+    const sDate=DATES[e.s], tDate=DATES[e.t], rDate=DATES[e.e];
+    return '<tr data-s="'+e.s+'" data-e="'+(e.ongoing?N-1:e.e)+'"><td>'+sDate.slice(0,4)+'-'+sDate.slice(4,6)+'-'+sDate.slice(6,8)+'</td>'+
+      '<td>'+tDate.slice(0,4)+'-'+tDate.slice(4,6)+'-'+tDate.slice(6,8)+'</td>'+
+      '<td>'+(e.ongoing?'<b style="color:#d9822b">未修复</b>':rDate.slice(0,4)+'-'+rDate.slice(4,6)+'-'+rDate.slice(6,8))+'</td>'+
+      '<td style="color:#d64545">'+(e.dd*100).toFixed(2)+'%</td><td>'+e.total+' 日（'+(e.total/21).toFixed(1)+'月）</td>'+
+      '<td>'+e.rec+' 日</td></tr>';
+  }).join('') || '<tr><td colspan="6" style="color:#98a2b3">当前窗口无 ≥3% 回撤阶段</td></tr>';
+}
+function tipHtml(i){
+  const ev = EV[DATES[i]];
+  const wgt=W[i];
+  let h='<div><b>'+dstr(i)+'</b> <span class="k">R='+R_ARR[i].toFixed(4)+'</span></div><div class="hr"></div>';
+  SER.forEach(s=>{
+    h+='<div class="row"><span><span style="color:'+s.color+'">●</span> '+s.name+'</span><span>'+(DD[s.key][i]*100).toFixed(2)+'% · 水下'+UW[s.key][i]+'日</span></div>';
+  });
+  if(wgt) h+='<div class="hr"></div><div class="row"><span class="k">策略持仓</span><span>创50 '+(wgt[0]*100).toFixed(1)+'% / 红利 '+(wgt[1]*100).toFixed(1)+'% / 现金 '+(wgt[2]*100).toFixed(1)+'%</span></div>';
+  if(ev) h+='<div class="hr"></div><div><span class="tag '+ev.action+'">'+ev.action+'</span> '+ev.note.replace(/</g,'&lt;')+'</div>';
+  if(lockEp) h+='<div class="hr"></div><div class="k">锁定阶段：'+dstr(lockEp.s)+' 起，回撤 '+(lockEp.dd*100).toFixed(2)+'%，水下 '+lockEp.total+' 日'+(lockEp.ongoing?'（未修复）':'，'+dstr(lockEp.e)+' 修复')+'</div>';
+  return h;
+}
+function updateTips(){
+  tip.forEach(t=>t.style.display='none');
+  if(hoverI===null || hoverI<view[0] || hoverI>view[1]) return;
+  const k = activeTip || 0;
+  if(layout==='tabs') { const t=tip[activeTab]; if(!t) return; showTip(t,k,activeTab); return; }
+  showTip(tip[k],k,k);
+}
+function showTip(el,k,pane){
+  const {w}=SZ[pane];
+  el.innerHTML=tipHtml(hoverI);el.style.display='block';
+  const x=xOf(hoverI,w);
+  const left = x + 14 + el.offsetWidth > w ? Math.max(4, x - el.offsetWidth - 14) : x + 14;
+  el.style.left=Math.round(left)+'px';
+  el.style.top=PAD.T+4+'px';
+}
+function buildLegends(){
+  $('legend0').innerHTML=SER.map(s=>'<span data-k="'+s.key+'" class="'+(hidden.has(s.key)?'off':'')+'"><i style="background:'+s.color+'"></i>'+s.name+'</span>').join('');
+  $('legend0').querySelectorAll('span').forEach(el=>el.onclick=()=>{
+    const k=el.dataset.k;
+    if(hidden.has(k)){ hidden.delete(k);focus=k; }
+    else if(hidden.size < SER.length-1){ hidden.add(k); if(focus===k) focus=[...SER].find(s=>!hidden.has(s.key)).key; }
+    lockEp=null;render();
+  });
+  $('legend1').innerHTML='<span style="cursor:default"><i style="background:'+SER.find(s=>s.key===focus).color+'"></i>水下天数 / 修复柱：'+SER.find(s=>s.key===focus).name+'</span>'+
+    '<span style="cursor:default"><i style="background:#d9822b"></i>尚未修复</span>';
+}
+
+// 交互：滚轮缩放
+cv.forEach((c,k)=>{
+  c.addEventListener('wheel',e=>{
+    e.preventDefault();
+    const r=c.getBoundingClientRect();
+    const idx=clamp(iOf(e.clientX-r.left,SZ[k].w),view[0],view[1]);
+    hoverI=Math.round(idx);activeTip=k;
+    zoomAt(idx, e.deltaY<0?0.78:1.28);
+  },{passive:false});
+});
+
+// 交互：拖动框选 / 平移
+let drag=null;
+cv.forEach((c,k)=>{
+  c.addEventListener('mousedown',e=>{
+    const r=c.getBoundingClientRect(), x=e.clientX-r.left;
+    drag={k,x,i:iOf(x,SZ[k].w),mode:mode};
+    brush[k].style.display='block';brush[k].style.left=x+'px';brush[k].style.width='0px';
+  });
+});
+window.addEventListener('mousemove',e=>{
+  if(drag){
+    const k=drag.k, r=cv[k].getBoundingClientRect(), x=clamp(e.clientX-r.left,PAD.L,SZ[k].w-PAD.R);
+    if(drag.mode==='brush'){
+      const left=Math.min(drag.x,x), right=Math.max(drag.x,x);
+      brush[k].style.left=left+'px';brush[k].style.width=(right-left)+'px';
+    } else {
+      const di=(x-drag.x)/plotW(SZ[k].w)*(view[1]-view[0]);
+      brush[k].style.display='none';
+      panBy(view[0]-di);
+      drag.x=x;
+    }
+    return;
+  }
+  for(let k=0;k<2;k++){
+    if(layout==='tabs' && k!==activeTab) continue;
+    if(cv[k].style.display==='none') continue;
+    const r=cv[k].getBoundingClientRect();
+    if(r.width<=0) continue;
+    if(e.clientX>=r.left && e.clientX<=r.right && e.clientY>=r.top && e.clientY<=r.bottom){
+      const x=e.clientX-r.left;
+      if(x<PAD.L) continue;
+      hoverI=clamp(Math.round(iOf(x,SZ[k].w)),view[0],view[1]);
+      activeTip=k;
+      updateTips();
+      const g=ctx[k];
+      if(k===0) render0(); else render1();
+      return;
+    }
+  }
+  hoverI=null;updateTips();render0();render1();
+});
+window.addEventListener('mouseup',e=>{
+  if(!drag) return;
+  const k=drag.k, r=cv[k].getBoundingClientRect(), x=clamp(e.clientX-r.left,PAD.L,SZ[k].w-PAD.R);
+  if(drag.mode==='brush'){
+    brush[k].style.display='none';
+    if(Math.abs(x-drag.x)>6){
+      let a=iOf(Math.min(drag.x,x),SZ[k].w), b=iOf(Math.max(drag.x,x),SZ[k].w);
+      setView(a,b);hoverI=Math.round((a+b)/2);activeTip=k;updateTips();
+    } else {
+      hoverI=clamp(Math.round(iOf(x,SZ[k].w)),view[0],view[1]);activeTip=k;
+      const eps=EP[focus];
+      const hit=eps.find(ep=>{const end=ep.ongoing?N-1:ep.e;return Math.abs(iOf(x,SZ[k].w)-end)<=Math.max(4,(view[1]-view[0])*0.008) && ep.total>=8;});
+      lockEp=hit || null;render();
+    }
+  }
+  drag=null;
+});
+
+// 底部缩略导航拖动
+let navDrag=null;
+navCv.addEventListener('mousedown',e=>{
+  const r=navCv.getBoundingClientRect(), x=e.clientX-r.left, pad=6, pw=SZNAV.w-pad*2;
+  const i=clamp((x-pad)/pw*(N-1),0,N-1);
+  const a=pad+view[0]/(N-1)*pw, b=pad+view[1]/(N-1)*pw;
+  navDrag = Math.abs(x-b)<9 ? 'right' : Math.abs(x-a)<9 ? 'left' : (i>=view[0]&&i<=view[1]?'move':'center');
+  navDrag = {t:navDrag, x, v0:view[0], v1:view[1]};
+});
+window.addEventListener('mousemove',e=>{
+  if(!navDrag) return;
+  const r=navCv.getBoundingClientRect(), x=clamp(e.clientX-r.left,6,SZNAV.w-6);
+  const pw=SZNAV.w-12;
+  const di=(x-navDrag.x)/pw*(N-1);
+  const span=navDrag.v1-navDrag.v0;
+  if(navDrag.t==='move') setView(navDrag.v0+di, navDrag.v1+di);
+  else if(navDrag.t==='left') setView(Math.min(navDrag.v0+di, navDrag.v1-19), navDrag.v1);
+  else if(navDrag.t==='right') setView(navDrag.v0, Math.max(navDrag.v1+di, navDrag.v0+19));
+  else setView(x/pw*(N-1)-span/2, x/pw*(N-1)+span/2);
+});
+window.addEventListener('mouseup',()=>{navDrag=null;});
+
+// 按钮与表格事件
+$('btnIn').onclick=()=>zoomAt((view[0]+view[1])/2,0.65);
+$('btnOut').onclick=()=>zoomAt((view[0]+view[1])/2,1.55);
+$('btnReset').onclick=resetView;
+document.querySelectorAll('.preset').forEach(b=>b.onclick=()=>{
+  const y=b.dataset.y;
+  if(y==='dca'){
+    const last=dtIndex('20261123'); const first=dtIndex('20261001');
+    setView(first>=0?first:N-300, N-1);
+  } else if(y==='2026'){
+    const i=dtIndex('20260101');setView(i>=0?i:0, N-1);
+  } else {
+    setView(N-1-242*Number(y), N-1);
+  }
+});
+$('modeBrush').onclick=()=>{mode='brush';$('modeBrush').classList.add('on');$('modePan').classList.remove('on');};
+$('modePan').onclick=()=>{mode='pan';$('modePan').classList.add('on');$('modeBrush').classList.remove('on');};
+document.querySelectorAll('.lay').forEach(b=>b.onclick=()=>{
+  layout=b.dataset.lay;
+  document.querySelectorAll('.lay').forEach(x=>x.classList.toggle('on',x===b));
+  const root=$('layoutRoot');
+  root.className = layout==='tabs' ? 'layout-tabs'+(activeTab?' tab2':'') : 'layout-'+(layout==='side'?'side':'stack');
+  $('tabBtns').style.display = layout==='tabs'?'flex':'none';
+  render();
+});
+$('tab0').onclick=()=>{activeTab=0;$('tab0').classList.add('on');$('tab1').classList.remove('on');$('layoutRoot').classList.remove('tab2');render();};
+$('tab1').onclick=()=>{activeTab=1;$('tab1').classList.add('on');$('tab0').classList.remove('on');$('layoutRoot').classList.add('tab2');render();};
+$('evBody').onclick=e=>{
+  const tr=e.target.closest('tr');if(!tr||!tr.dataset.i)return;
+  const i=Number(tr.dataset.i);hoverI=i;lockEp=null;setView(i-40,i+40);
+};
+$('epBody').onclick=e=>{
+  const tr=e.target.closest('tr');if(!tr||!tr.dataset.s)return;
+  const s=Number(tr.dataset.s), en=Number(tr.dataset.e), pad=Math.max(15,Math.round((en-s)*0.12));
+  lockEp=EP[focus].find(ep=>ep.s===s)||null;
+  setView(s-pad,en+pad);hoverI=clamp(Math.round((s+en)/2),view[0],view[1]);
+};
+window.addEventListener('resize',render);
+window.addEventListener('keydown',e=>{
+  if(e.key==='+'||e.key==='=') zoomAt((view[0]+view[1])/2,0.7);
+  else if(e.key==='-') zoomAt((view[0]+view[1])/2,1.4);
+  else if(e.key==='Escape'){lockEp=null;resetView();}
+});
+
+buildLegends();
+$('meta').textContent='官方数据截止 '+dstr(N-1)+' ｜ 生成于 '+RAW.updated_at+' ｜ 3 条曲线 · '+RAW.events.length+' 个关键动作';
+render();
+
+}
+boot().catch(e=>{document.body.insertAdjacentHTML('afterbegin','<div style="padding:16px;color:#d64545;background:#fff;font:14px sans-serif">数据加载失败：'+e+'（请确认 data.json 与本页面同目录）</div>');});
+</script>
+</body>
+</html>

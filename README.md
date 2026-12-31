@@ -12,6 +12,7 @@
 | `reports/` | 每日指令 Markdown 存档 |
 | `data/tr_prices.csv` | 全收益指数日线种子（CN2673 + H20269），每日自动追加，用于净值曲线 |
 | `docs/index.html` | 实时仪表盘（GitHub Pages 页面）：R 温度计 + 三条净值曲线 + 关键信号与定投额度 |
+| `docs/drawdown.html` | 回撤幅度与修复时间可缩放联动页：滚轮/框选/缩略导航缩放，两图共享窗口与十字光标，阶段事件表点击联动 |
 | `docs/data.json` | 每日自动生成的全历史比值、分位、状态与指令 |
 | `docs/position.json` | **手动维护**的已投份数 / 止盈档位，Actions 不覆盖 |
 | `.github/workflows/daily_signal.yml` | 北京时间每周一至周五 15:40 定时运行 |
