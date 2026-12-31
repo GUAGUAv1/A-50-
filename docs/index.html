@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>创50 ÷ 红利低波 · 实时温度计</title>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/chartjs-plugin-zoom/2.2.0/chartjs-plugin-zoom.min.js"></script>
 <style>
 :root{--bg:#f6f7f9;--card:#fff;--fg:#1f2329;--muted:#646a73;--line:#e5e6eb;--red:#d93026;--green:#1a9d5a;--blue:#245bdb;--amber:#c47b00;--soft:#f2f5fb}
 @media(prefers-color-scheme:dark){:root{--bg:#14161a;--card:#1d2026;--fg:#e8eaed;--muted:#9aa0a6;--line:#30343b;--red:#f0655c;--green:#38c47f;--blue:#7aa7ff;--amber:#e8a838;--soft:#262b34}}
@@ -18,6 +19,10 @@ h1{font-size:22px;margin:0 0 4px;font-weight:600}h2{font-size:15px;margin:0 0 12
 .card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px 18px;margin-bottom:14px}
 .grid{display:grid;gap:12px}.g4{grid-template-columns:repeat(4,minmax(0,1fr))}.g2{grid-template-columns:repeat(2,minmax(0,1fr))}
 @media(max-width:760px){.g4,.g2{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.chartbar{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin:0 0 8px}
+.cbtn{font-size:11.5px;padding:3px 9px;border:1px solid var(--line);border-radius:6px;background:var(--card);color:var(--fg);cursor:pointer}
+.cbtn:hover{border-color:var(--blue);background:var(--soft)}
+.chint{margin-left:auto;font-size:11.5px;color:var(--muted);text-align:right;flex:1;min-width:140px}
 .metric{background:var(--soft);border-radius:10px;padding:12px 14px}
 .metric .l{color:var(--muted);font-size:12px}.metric .v{font-size:26px;font-weight:600;line-height:1.3}.metric .d{font-size:12px;color:var(--muted)}
 .up{color:var(--red)}.down{color:var(--green)}
@@ -124,6 +129,14 @@ th{color:var(--muted);font-weight:500}.note{font-size:12px;color:var(--muted);ma
 
   <div class="card">
     <h2>比值走势与近3年滚动分位</h2>
+    <div class="chartbar">
+      <button class="cbtn" data-c="chart" data-r="600">近600日窗口</button>
+      <button class="cbtn" data-c="chart" data-r="1y">近1年</button>
+      <button class="cbtn" data-c="chart" data-r="h1y">近半年</button>
+      <button class="cbtn" data-c="chart" data-r="prevev">⏮ 事件</button>
+      <button class="cbtn" data-c="chart" data-r="nextev">事件 ⏭</button>
+      <span class="chint" id="chartInfo">滚轮缩放 · 拖动平移 · 点击查看当日详情</span>
+    </div>
     <div class="chartbox"><canvas id="chart"></canvas></div>
     <div class="note">虚线为五条阈值：买入 0.208 ｜ 停投 0.260 ｜ 止盈①②③ 0.312 / 0.338 / 0.364</div>
   </div>
@@ -132,6 +145,15 @@ th{color:var(--muted);font-weight:500}.note{font-size:12px;color:var(--muted);ma
     <h2>净值对比：红利全收益 / 创50全收益 / 本策略</h2>
     <div class="grid g4" id="navStats" style="margin-bottom:12px"></div>
     <div class="sub" id="roundsLine" style="margin-bottom:10px">--</div>
+    <div class="chartbar">
+      <button class="cbtn" data-c="navChart" data-r="all">全期</button>
+      <button class="cbtn" data-c="navChart" data-r="3y">近3年</button>
+      <button class="cbtn" data-c="navChart" data-r="1y">近1年</button>
+      <button class="cbtn" data-c="navChart" data-r="2026">2026</button>
+      <button class="cbtn" data-c="navChart" data-r="prevev">⏮ 事件</button>
+      <button class="cbtn" data-c="navChart" data-r="nextev">事件 ⏭</button>
+      <span class="chint" id="navInfo">滚轮缩放 · 拖动平移 · 与资产配置图联动 · 点击查看详情</span>
+    </div>
     <div class="chartbox" style="height:360px"><canvas id="navChart"></canvas></div>
     <div class="note" id="navFoot">起点归一化为 100（2014-06-18）。竖线标注关键动作：<b style="color:var(--green)">定投开始 START</b> · <b style="color:var(--amber)">止盈 TP</b> · <b style="color:var(--red)">清仓 CLEAR</b>。悬停可见当日事件与定投额度。</div>
   </div>
@@ -139,6 +161,15 @@ th{color:var(--muted);font-weight:500}.note{font-size:12px;color:var(--muted);ma
   <div class="card">
     <h2>策略资产配置占比：仓位 / 现金 / 创50 / 红利</h2>
     <div class="grid g4" id="allocStats" style="margin-bottom:12px"></div>
+    <div class="chartbar">
+      <button class="cbtn" data-c="allocChart" data-r="all">全期</button>
+      <button class="cbtn" data-c="allocChart" data-r="3y">近3年</button>
+      <button class="cbtn" data-c="allocChart" data-r="1y">近1年</button>
+      <button class="cbtn" data-c="allocChart" data-r="2026">2026</button>
+      <button class="cbtn" data-c="allocChart" data-r="prevev">⏮ 事件</button>
+      <button class="cbtn" data-c="allocChart" data-r="nextev">事件 ⏭</button>
+      <span class="chint" id="allocInfo">与净值对比图联动缩放 · 点击查看详情</span>
+    </div>
     <div class="chartbox" style="height:300px"><canvas id="allocChart"></canvas></div>
     <div class="note" id="allocFoot">按每日官方收盘回算（与净值图同口径、同时间轴、同事件竖线）：仓位 = 创50 + 红利合计。悬停任意日期可见当日四项具体百分比。</div>
   </div>
@@ -281,7 +312,7 @@ function buildChart(){
       {label:'近3年分位 %',data:h.map(x=>x[2]),borderColor:'#c47b00',borderWidth:1.5,pointRadius:0,yAxisID:'y1',tension:.2}
     ]},options:{responsive:true,maintainAspectRatio:false,interaction:{mode:'index',intersect:false},
       plugins:{legend:{display:true,position:'top'}},
-      scales:{x:{ticks:{maxTicksLimit:8}},y:{position:'left',min:LO,max:HI,title:{display:true,text:'比值 R'}},y1:{position:'right',min:0,max:100,grid:{display:false},title:{display:true,text:'分位 %'}}}}});
+      zoom:{limits:{x:{minRange:15}},pan:{enabled:true,mode:'x'},zoom:{wheel:{enabled:true,speed:0.08},pinch:{enabled:true},mode:'x'},sync:{group:'a50r'}},scales:{x:{ticks:{maxTicksLimit:8}},y:{position:'left',min:LO,max:HI,title:{display:true,text:'比值 R'}},y1:{position:'right',min:0,max:100,grid:{display:false},title:{display:true,text:'分位 %'}}}}});
 }
 function fmtDate(d){return d.slice(0,4)+'-'+d.slice(4,6)+'-'+d.slice(6,8);}
 const EV_COLOR=a=>a==='START'?'#1a9d5a':(a==='CLEAR'?'#d93026':(a.startsWith('TP')?'#c47b00':'#9aa0a6'));
@@ -352,7 +383,7 @@ function buildNav(){
         if(w) s+='\n当日配置：创50 '+(w[0]*100).toFixed(1)+'% ｜ 红利 '+(w[1]*100).toFixed(1)+'% ｜ 现金 '+(w[2]*100).toFixed(1)+'%';
         return s;
       }}}},
-      scales:{x:{ticks:{maxTicksLimit:8}},y:{title:{display:true,text:'归一化净值（起点=100）'},type:'linear'}}}});
+      zoom:{limits:{x:{minRange:15}},pan:{enabled:true,mode:'x'},zoom:{wheel:{enabled:true,speed:0.08},pinch:{enabled:true},mode:'x'},sync:{group:'a50'}},scales:{x:{ticks:{maxTicksLimit:8}},y:{title:{display:true,text:'归一化净值（起点=100）'},type:'linear'}}}});
   const di=C.dca_info||{}, p=effPos();
   $('dcaPlan').textContent='当前定投计划：共 '+p.dca_win+' 份 ｜ 每份 '+p.unit_amount+' 元（半速 '+p.half_unit_amount+' 元）｜ 已投 '+p.used+' 份 ｜ 策略资金 '+p.capital.toLocaleString('zh-CN')+' 元。历史动作按当时阈值触发，额度按当前配置显示。';
   $('evTbl').innerHTML=evs.slice().reverse().map(e=>{
@@ -386,7 +417,7 @@ function buildAlloc(){
         },
         label:it=>it.dataset.label+': '+it.parsed.y.toFixed(1)+'%'
       }}},
-      scales:{x:{ticks:{maxTicksLimit:8},stacked:true},y:{min:0,max:100,stacked:true,ticks:{callback:v=>v+'%'},title:{display:true,text:'占策略净值 %'}}}}});
+      zoom:{limits:{x:{minRange:15}},pan:{enabled:true,mode:'x'},zoom:{wheel:{enabled:true,speed:0.08},pinch:{enabled:true},mode:'x'},sync:{group:'a50'}},scales:{x:{ticks:{maxTicksLimit:8},stacked:true},y:{min:0,max:100,stacked:true,ticks:{callback:v=>v+'%'},title:{display:true,text:'占策略净值 %'}}}}});
 }
 function buildTable(){
   const h=D.history.slice(-20).reverse();
@@ -489,6 +520,67 @@ async function refresh(){
   render(D.state.P/D.state.Q,D.state.P,D.state.Q,0,0,false);
   refresh();
   setInterval(()=>{if(isSession())refresh();},30000);
+  // ===== 图表浏览工具：缩放 / 区间快选 / 事件跳转 / 点击详情 =====
+  const EV_IDX={};
+  function chartOf(c){return c==='navChart'?navChart:c==='allocChart'?allocChart:chart;}
+  function chartDates(c){return c==='chart'?D.history.slice(-600).map(x=>x[0]):D.curves.dates;}
+  function setWindow(c,i0,i1){
+    const ch=chartOf(c); if(!ch) return;
+    const n=chartDates(c).length;
+    i0=Math.max(0,Math.round(i0)); i1=Math.min(n-1,Math.round(i1));
+    if(i1-i0<15) i1=Math.min(n-1,i0+15);
+    try{ if(typeof ch.zoomScale==='function'){ch.zoomScale('x',i0,i1);return;} }catch(e){}
+    ch.options.scales.x.min=i0; ch.options.scales.x.max=i1; ch.update();
+  }
+  function setRange(c,r){
+    const n=chartDates(c).length; let i0=0;
+    if(r==='3y')i0=Math.max(0,n-726);
+    else if(r==='1y')i0=Math.max(0,n-242);
+    else if(r==='h1y')i0=Math.max(0,n-121);
+    else if(r==='2026'){const ds=chartDates(c);i0=ds.findIndex(d=>d>='20260101');if(i0<0)i0=0;}
+    setWindow(c,i0,n-1);
+  }
+  function jumpEvent(c,dir){
+    const ds=chartDates(c);
+    const idxs=(D.curves.events||[]).map(e=>ds.indexOf(e.date)).filter(i=>i>=0).sort((a,b)=>a-b);
+    if(!idxs.length) return;
+    const p=Math.max(0,Math.min(idxs.length-1,(EV_IDX[c]!==undefined?EV_IDX[c]:Math.floor(idxs.length/2))+dir));
+    EV_IDX[c]=p;
+    const i=idxs[p];
+    setWindow(c,i-45,i+45);
+    showInfo(c,i);
+  }
+  function showInfo(c,i){
+    const ds=chartDates(c);
+    if(i<0||i>=ds.length) return;
+    const gi=(c==='chart')?D.history.length-ds.length+i:i;
+    const date=ds[i];
+    const evs=(D.curves.events||[]);
+    let best=null;
+    evs.forEach(e=>{const j=ds.indexOf(e.date);if(j<0)return;const d=Math.abs(j-i);if(!best||d<best.d)best={e,d};});
+    const w=(D.curves.weights||[])[gi];
+    const R=D.history[gi]?D.history[gi][1]:null;
+    const pct=D.history[gi]?D.history[gi][2]:null;
+    let t='<b>'+date.slice(0,4)+'-'+date.slice(4,6)+'-'+date.slice(6,8)+'</b>';
+    if(R!==null) t+=' R='+R.toFixed(4)+'（3年分位 '+pct+'%）';
+    if(w) t+=' ｜ 创50 '+(w[0]*100).toFixed(1)+'% / 红利 '+(w[1]*100).toFixed(1)+'% / 现金 '+(w[2]*100).toFixed(1)+'%';
+    if(best&&best.d<=3) t+=' ｜ <b style="color:var(--blue)">'+best.e.action+'</b> '+best.e.note;
+    const el=$(c==='navChart'?'navInfo':c==='allocChart'?'allocInfo':'chartInfo');
+    if(el) el.innerHTML=t;
+  }
+  [['chart','chartInfo'],['navChart','navInfo'],['allocChart','allocInfo']].forEach(([cid])=>{
+    $(cid).addEventListener('click',e=>{
+      const ch=chartOf(cid); if(!ch) return;
+      const els=ch.getElementsAtEventForMode(e,'nearest',{intersect:false},false);
+      if(els.length) showInfo(cid,els[0].index);
+    });
+  });
+  document.querySelectorAll('.cbtn').forEach(b=>b.addEventListener('click',()=>{
+    const c=b.dataset.c,r=b.dataset.r;
+    if(r==='prevev')jumpEvent(c,-1);
+    else if(r==='nextev')jumpEvent(c,1);
+    else setRange(c,r);
+  }));
 })();
 </script>
 </body>
