@@ -34,6 +34,10 @@ table{width:100%;border-collapse:collapse;font-size:12px}th,td{text-align:right;
 th{color:var(--muted);font-weight:500}.note{font-size:12px;color:var(--muted);margin-top:8px}
 .chartbox{position:relative;height:320px}
 .warnbox{background:rgba(196,123,0,.1);border:1px solid var(--amber);color:var(--amber);border-radius:8px;padding:8px 12px;font-size:12px;margin-bottom:14px}
+.kchip{display:inline-block;padding:4px 10px;border-radius:14px;background:var(--soft);color:var(--blue);font-size:12px;font-weight:600}
+.heroTitle{font-size:19px;font-weight:700;letter-spacing:.2px}
+.heroDesc{margin-top:6px;line-height:1.7}
+.heroDesc b{color:var(--blue)}
 </style>
 </head>
 <body>
@@ -43,6 +47,24 @@ th{color:var(--muted);font-weight:500}.note{font-size:12px;color:var(--muted);ma
     <a href="drawdown.html" style="margin-left:auto;font-size:12px;color:var(--blue);text-decoration:none;border:1px solid var(--line);border-radius:8px;padding:5px 10px;background:var(--card)">回撤与修复时间 · 可缩放分析 →</a>
   </div>
   <div class="sub">R = 创业板50(399673) ÷ 红利低波(H30269) · 官方价格指数口径 · <span id="updated"></span></div>
+
+  <section class="card" style="border-left:4px solid var(--blue);margin-top:12px">
+    <div class="heroTitle">策略 v2.2 · 创50 ÷ 红利低波轮动</div>
+    <div class="heroDesc">
+      R = 创50 ÷ 红利低波，是一根「温度计」：<b>R 跌入低位（≤ 0.208，连续 5 日）</b>说明成长股被打到地板价，卖光红利、分 500 份约 2 年定投买入创50；
+      <b>R 涨至高位（0.312 / 0.338 / 0.364）</b>分三档止盈换回红利；其余时间现金放场内货基吃息、什么都不做。
+      信号只用官方价格指数、参数冻结不调；<b>年化预期按 10~14% 记账</b>，不追年化最大化，只求可复现、概率大、体感好。
+    </div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px">
+      <span class="kchip">买入 ≤ 0.208</span>
+      <span class="kchip">停投 0.260</span>
+      <span class="kchip">止盈 0.312 / 0.338 / 0.364</span>
+      <span class="kchip">500 份 · 每份 1,000 元 · 半速 500 元</span>
+      <span class="kchip">全收益回测 19.54% ｜ 夏普 1.07 ｜ 回撤 -20.57%</span>
+      <span class="kchip">纪律：周日看一次账户 · 每年 1 月锚点复核</span>
+    </div>
+  </section>
+
   <div class="warnbox" style="margin-top:12px">盘中实时值仅用于观察，<b>不产生交易信号</b>。所有信号以 15:00 官方收盘价 + 连续 5 个交易日确认 + 次日(T+1)执行为准。</div>
 
   <div class="grid g4" style="margin-bottom:14px">
@@ -50,15 +72,6 @@ th{color:var(--muted);font-weight:500}.note{font-size:12px;color:var(--muted);ma
     <div class="metric"><div class="l">近3年滚动分位</div><div class="v" id="pct3y">--</div><div class="d" id="pctAll">--</div></div>
     <div class="metric"><div class="l">创业板50 (399673)</div><div class="v" id="pVal" style="font-size:21px">--</div><div class="d" id="pChg">--</div></div>
     <div class="metric"><div class="l">红利低波 (H30269)</div><div class="v" id="qVal" style="font-size:21px">--</div><div class="d" id="qChg">--</div></div>
-  </div>
-
-  <div class="card">
-    <h2>阈值温度计（价格口径，固定参数不调）</h2>
-    <div class="therm" id="therm">
-      <div class="rail"></div>
-      <div class="dot" id="dot" data-v=""></div>
-    </div>
-    <div class="note" id="gaps">--</div>
   </div>
 
   <div class="grid g2">
@@ -77,6 +90,15 @@ th{color:var(--muted);font-weight:500}.note{font-size:12px;color:var(--muted);ma
       <div class="sub" id="posMeta">--</div>
       <div class="note" id="posNote">份数由你手动维护；每日自动任务不会覆盖。</div>
     </div>
+  </div>
+
+  <div class="card">
+    <h2>阈值温度计（价格口径，固定参数不调）</h2>
+    <div class="therm" id="therm">
+      <div class="rail"></div>
+      <div class="dot" id="dot" data-v=""></div>
+    </div>
+    <div class="note" id="gaps">--</div>
   </div>
 
   <details class="card">
