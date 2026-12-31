@@ -516,7 +516,7 @@ def main():
             "  · R 只用官方价格指数算，绝不用 ETF 价格或全收益指数\n"
             "  · 每周日看一次账户，不因 1~2 年跑输改参数\n"
             "  · 仅供研究参考，不构成投资建议\n"
-            % (CFG["strategy_name"], CFG["cash_fund"], st["date"][:4], st["date"][4:6], st["date"][6:], now,
+            % (CFG["strategy_name"], st["date"][:4], st["date"][4:6], st["date"][6:], now,
                st["date"], "\n".join(ops), r, pct, st["P"], ma_tag, st["ma200"], st["Q"],
                pos["state"] or st["state"], pos["used"] if pos["used"] is not None else st["used"],
                pos["dca_win"], pos["tp"] if pos["tp"] is not None else st["tp"],
@@ -527,7 +527,8 @@ def main():
                CFG["p_tp2"], gap(CFG["p_tp2"]),
                CFG["p_tp3"], gap(CFG["p_tp3"]),
                CFG["p_clear"], gap(CFG["p_clear"]),
-               CFG["p_clear_all"], gap(CFG["p_clear_all"])))
+               CFG["p_clear_all"], gap(CFG["p_clear_all"]),
+               CFG["cash_fund"]))
     report = BASE / "reports" / (st["date"] + ".md")
     report.write_text(head, encoding="utf-8")
     write_site_data(rows, st, ops, now, pos)

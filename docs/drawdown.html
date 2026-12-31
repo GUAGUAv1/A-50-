@@ -94,24 +94,6 @@
       <button class="preset" data-y="dca">当前定投轮</button>
     </div>
     <div class="group">
-      <span class="lbl">净值基准</span>
-      <select id="baseSel" style="font:inherit;font-size:12px;padding:4px 6px;border:1px solid var(--line);border-radius:6px;background:#fff">
-        <option value="0">2014-06-18 全期</option>
-        <option value="20190102">2019 年起</option>
-        <option value="20200102">2020 年起</option>
-        <option value="20210104">2021 年起</option>
-        <option value="20220104">2022 年起</option>
-        <option value="20230103">2023 年起</option>
-        <option value="20240102">2024 年起</option>
-        <option value="20250102">2025 年起</option>
-        <option value="20260101">2026 年起</option>
-        <option value="20261123">当前定投轮</option>
-      </select>
-      <input type="date" id="baseStart" min="2014-06-18" title="任意起点：归一=100 并自动缩放" style="font:inherit;font-size:12px;padding:3px 4px;border:1px solid var(--line);border-radius:6px">
-      <span class="lbl">→</span>
-      <input type="date" id="baseEnd" min="2014-06-18" title="任意终点：窗口右边界" style="font:inherit;font-size:12px;padding:3px 4px;border:1px solid var(--line);border-radius:6px">
-    </div>
-    <div class="group">
       <span class="lbl">拖动</span>
       <button id="modeBrush" class="on">框选缩放</button>
       <button id="modePan">平移</button>
@@ -162,6 +144,24 @@
           <span class="legend" id="legend2"></span>
         </h2>
         <p class="desc" id="navDesc">--</p>
+        <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:2px 0 8px;font-size:12px">
+          <span style="color:var(--sub)">基准起点 → 终点（可自定义任意日期）：</span>
+          <select id="baseSel" style="font:inherit;font-size:12px;padding:4px 6px;border:1px solid var(--line);border-radius:6px;background:#fff">
+            <option value="0">2014-06-18 全期</option>
+            <option value="20190102">2019 年起</option>
+            <option value="20200102">2020 年起</option>
+            <option value="20210104">2021 年起</option>
+            <option value="20220104">2022 年起</option>
+            <option value="20230103">2023 年起</option>
+            <option value="20240102">2024 年起</option>
+            <option value="20250102">2025 年起</option>
+            <option value="20260101">2026 年起</option>
+            <option value="20261123">当前定投轮</option>
+          </select>
+          <input type="date" id="baseStart" min="2014-06-18" title="任意起点：归一=100 并自动缩放" style="font:inherit;font-size:12px;padding:3px 4px;border:1px solid var(--line);border-radius:6px">
+          <span style="color:var(--sub)">→</span>
+          <input type="date" id="baseEnd" min="2014-06-18" title="任意终点：窗口右边界" style="font:inherit;font-size:12px;padding:3px 4px;border:1px solid var(--line);border-radius:6px">
+        </div>
         <div class="chartbox" id="box2">
           <canvas id="cv2"></canvas><div class="brush" id="brush2"></div><div class="tip" id="tip2"></div>
         </div>
@@ -337,6 +337,14 @@ function yTickVals(min,max,want){
   for(let v=Math.ceil(min/step)*step; v<=max+step*1e-9; v+=step) out.push(Math.round(v*1e8)/1e8);
   return {step, vals:out};
 }
+function drawBaseLine(k,w,h,ctx2){
+  if(baseI<view[0]||baseI>view[1]) return;
+  const x=xOf(baseI,w);
+  ctx2.save();ctx2.strokeStyle='#7c5cbf';ctx2.setLineDash([5,3]);ctx2.lineWidth=1.4;ctx2.globalAlpha=.9;
+  ctx2.beginPath();ctx2.moveTo(x,PAD.T);ctx2.lineTo(x,h-PAD.B);ctx2.stroke();ctx2.restore();
+  ctx2.fillStyle='#7c5cbf';ctx2.font='bold 10px sans-serif';ctx2.textAlign='center';ctx2.textBaseline='top';
+  if(view[1]-view[0] <= 1600) ctx2.fillText('基准 '+dstr(baseI).slice(5), x, PAD.T-12);
+}
 function maxEpBarInView(){
   let m=0;
   for(const e of EP[focus]){
@@ -414,6 +422,7 @@ function render0(){
     g.strokeStyle=s.color;g.lineWidth=s.key===focus?2.1:1.35;
     g.globalAlpha=s.key===focus?1:0.72;g.stroke();g.globalAlpha=1;
   });
+  drawBaseLine(0,w,h,g);
   drawCross(0,w,h,g,yOf,'dd');
 }
 function render1(){
@@ -458,6 +467,7 @@ function render1(){
       g.fillText((e.dd*100).toFixed(1)+'%', x, y-2);
     }
   });
+  drawBaseLine(1,w,h,g);
   drawCross(1,w,h,g,yOf,'uw');
 }
 function render2(){
@@ -478,6 +488,10 @@ function render2(){
     g.beginPath();g.moveTo(PAD.L,y);g.lineTo(w-PAD.R,y);g.stroke();
     g.fillText(v.toFixed(step<1?1:0), PAD.L-8, y);
   }
+  if(baseI>view[0]){
+    const x1=xOf(view[0],w), x2=xOf(Math.min(baseI,view[1]),w);
+    g.fillStyle='rgba(134,142,150,.10)';g.fillRect(x1,PAD.T,x2-x1,h-PAD.B-PAD.T);
+  }
   drawEvents(2,w,h,g);
   const order=[...SER].sort((a,b)=>a.key==='strategy'?1:b.key==='strategy'?-1:0);
   order.forEach(s=>{
@@ -491,6 +505,7 @@ function render2(){
     g.strokeStyle=s.color;g.lineWidth=s.key===focus?2.1:1.35;
     g.globalAlpha=s.key===focus?1:0.72;g.stroke();g.globalAlpha=1;
   });
+  drawBaseLine(2,w,h,g);
   drawCross(2,w,h,g,yOf,'nav');
   const asof=view[1];
   $('navDesc').innerHTML='基准起点 <b>'+dstr(baseI)+'</b>（=100）｜ 截至 <b>'+dstr(asof)+'</b>：'+
