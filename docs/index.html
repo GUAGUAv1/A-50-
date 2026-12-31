@@ -159,7 +159,7 @@ th{color:var(--muted);font-weight:500}.note{font-size:12px;color:var(--muted);ma
   </div>
 </div>
 <script>
-const LO=0.10, HI=0.42, DATA_URL='data.json', POS_KEY='cyb50_pos_v1';
+const LO=0.10, HI=0.42, DATA_URL='data.json?t='+Date.now(), POS_KEY='cyb50_pos_v1';
 let D=null, chart=null, navChart=null, allocChart=null, lastCloseR=null, liveAppended=false;
 const $=id=>document.getElementById(id);
 const fmt=(x,n=4)=>Number(x).toFixed(n);
