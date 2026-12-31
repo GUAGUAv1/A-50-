@@ -1,0 +1,40 @@
+name: 每日手动操作提醒
+
+on:
+  schedule:
+    # UTC 07:40 = 北京时间 15:40，周一至周五
+    - cron: '40 7 * * 1-5'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  remind:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: 计算信号并发送邮件
+        run: python signal.py
+        env:
+          SMTP_HOST: ${{ secrets.SMTP_HOST }}
+          SMTP_PORT: ${{ secrets.SMTP_PORT }}
+          SMTP_USER: ${{ secrets.SMTP_USER }}
+          SMTP_PASS: ${{ secrets.SMTP_PASS }}
+          MAIL_TO: ${{ secrets.MAIL_TO }}
+
+      - name: 提交数据与日报留痕
+        run: |
+          git config user.name "daily-signal-bot"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add data/prices.csv reports/
+          if ! git diff --cached --quiet; then
+            git commit -m "daily signal $(date -u +%F)"
+            git push
+          fi
