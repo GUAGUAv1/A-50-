@@ -131,6 +131,7 @@ th{color:var(--muted);font-weight:500}.note{font-size:12px;color:var(--muted);ma
   <div class="card">
     <h2>净值对比：红利全收益 / 创50全收益 / 本策略</h2>
     <div class="grid g4" id="navStats" style="margin-bottom:12px"></div>
+    <div class="sub" id="roundsLine" style="margin-bottom:10px">--</div>
     <div class="chartbox" style="height:360px"><canvas id="navChart"></canvas></div>
     <div class="note" id="navFoot">起点归一化为 100（2014-06-18）。竖线标注关键动作：<b style="color:var(--green)">定投开始 START</b> · <b style="color:var(--amber)">止盈 TP</b> · <b style="color:var(--red)">清仓 CLEAR</b>。悬停可见当日事件与定投额度。</div>
   </div>
@@ -307,12 +308,37 @@ function buildNav(){
   evs.forEach(e=>{idx[e.date]=e;});
   const colorOf=EV_COLOR;
   const marker=makeMarker(evs);
+  const rounds=(C.rounds||[]).map(r=>({n:r.n,s:r.s,e:r.e,ret:r.ret,pnl:r.pnl}));
+  const bandPlugin={id:'roundBands',afterDatasetsDraw(ch){
+    const x=ch.scales.x,y=ch.scales.y,g=ch.ctx;
+    rounds.forEach(b=>{
+      const i0=C.dates.indexOf(b.s), i1=b.e?C.dates.indexOf(b.e):C.dates.length-1;
+      if(i0<0||i1<0||i1<=i0) return;
+      const x1=x.getPixelForValue(i0),x2=x.getPixelForValue(i1);
+      const col=b.e?'217,48,38':'196,123,0';
+      g.save();
+      g.fillStyle='rgba('+col+',.08)';g.fillRect(x1,y.top,x2-x1,y.bottom-y.top);
+      g.strokeStyle='rgba('+col+',.55)';g.setLineDash([4,3]);g.lineWidth=1;
+      [x1,x2].forEach(px=>{g.beginPath();g.moveTo(px,y.top);g.lineTo(px,y.bottom);g.stroke();});
+      g.setLineDash([]);
+      const lab='第'+b.n+'轮 '+(b.ret>=0?'+':'')+b.ret.toFixed(1)+'%（50万≈'+(b.pnl/10000).toFixed(1)+'万）'+(b.e?'':' · 进行中');
+      if(x2-x1>110){
+        g.font='bold 11px sans-serif';g.textAlign='center';g.textBaseline='top';
+        g.fillStyle='rgb('+col+')';
+        g.fillText(lab,(x1+x2)/2,y.top+4);
+      }
+      g.restore();
+    });
+  }};
   const stats=[['红利低波全收益','div_tr','#1a9d5a'],['创50全收益','growth_tr','#245bdb'],['本策略 v2.2','strategy','#d93026']];
   $('navStats').innerHTML=stats.map(([nm,k,col])=>{
     const s=C.stats[k];
     return '<div class="metric"><div class="l" style="color:'+col+'">'+nm+'</div><div class="v" style="font-size:20px">'+s.cagr+'%</div><div class="d">夏普 '+s.sharpe+' ｜ 回撤 '+s.mdd+'%</div></div>';
   }).join('');
-  navChart=new Chart($('navChart'),{type:'line',plugins:[marker],data:{
+  $('roundsLine').innerHTML='<b>每轮收益（信号日→清仓日，按 50 万本金折算）</b>：'+rounds.map(b=>
+    '第'+b.n+'轮 '+(b.ret>=0?'+':'')+'<b>'+b.ret.toFixed(1)+'%</b>（≈'+(b.pnl/10000).toFixed(1)+'万）'+(b.e?'':' · 进行中')).join(' ｜ ')+
+    ' ｜ 收益率=该区间策略净值涨幅，含现金利息，未扣 ETF 运作费。';
+  navChart=new Chart($('navChart'),{type:'line',plugins:[marker,bandPlugin],data:{
     labels:C.dates.map(fmtDate),
     datasets:[
       {label:'红利全收益',data:C.div_tr,borderColor:'#1a9d5a',borderWidth:1.8,pointRadius:0,tension:.15,yAxisID:'y'},

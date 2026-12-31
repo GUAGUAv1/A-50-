@@ -205,7 +205,7 @@ const d = await resp.json(), c = d.curves;
 const RAW = {
   dates: c.dates, R: d.history.map(x => x[1]),
   strategy: c.strategy, div_tr: c.div_tr, growth_tr: c.growth_tr,
-  weights: c.weights, events: c.events, stats: c.stats, updated_at: d.updated_at
+  weights: c.weights, events: c.events, rounds: c.rounds || [], stats: c.stats, updated_at: d.updated_at
 };
 const DATES = RAW.dates, N = DATES.length;
 const R_ARR = RAW.R;
@@ -489,6 +489,21 @@ function render2(){
   const yMin=Math.floor((lo-(hi-lo)*0.08)/step)*step, yMax=Math.ceil((hi+(hi-lo)*0.08)/step)*step;
   const yOf=v=>PAD.T+(yMax-v)/(yMax-yMin)*(h-PAD.B-PAD.T);
   drawXAxis(2,w,h,g); drawHighlight(2,w,h,g);
+  (RAW.rounds||[]).forEach(b=>{
+    const i0=dtIndex(b.s), i1=b.e?dtIndex(b.e):N-1;
+    if(i0<0||i1<0||i1<view[0]||i0>view[1]) return;
+    const x1=xOf(Math.max(i0,view[0]),w), x2=xOf(Math.min(i1,view[1]),w);
+    const col=b.e?'214,69,69':'217,130,43';
+    g.fillStyle='rgba('+col+',.07)';g.fillRect(x1,PAD.T,x2-x1,h-PAD.B-PAD.T);
+    g.strokeStyle='rgba('+col+',.5)';g.setLineDash([4,3]);g.lineWidth=1;
+    [i0,i1].forEach(i=>{if(i>=view[0]&&i<=view[1]){const px=xOf(i,w);g.beginPath();g.moveTo(px,PAD.T);g.lineTo(px,h-PAD.B);g.stroke();}});
+    g.setLineDash([]);
+    if(x2-x1>90){
+      g.font='bold 10.5px sans-serif';g.textAlign='center';g.textBaseline='top';
+      g.fillStyle='rgb('+col+')';
+      g.fillText('第'+b.n+'轮 '+(b.ret>=0?'+':'')+b.ret.toFixed(1)+'%',(x1+x2)/2,PAD.T+2);
+    }
+  });
   g.font='11px sans-serif';g.textAlign='right';g.textBaseline='middle';g.fillStyle='#475467';
   for(let v=yMin; v<=yMax+step*1e-9; v+=step){
     const y=yOf(v), isBase=Math.abs(v-100)<step*1e-6;

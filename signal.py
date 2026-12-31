@@ -415,6 +415,23 @@ def compute_curves(rows, tr_rows, pos):
     div_tr = [v / Q[0] * 100 for v in Q]
     growth_tr = [v / P[0] * 100 for v in P]
     strat = [v / nav[0] * 100 for v in nav]
+    rounds = []
+    cur = None
+    for ev in events:
+        if ev["action"] == "START":
+            cur = ev["date"]
+        elif ev["action"] == "CLEAR" and cur:
+            i0, i1 = dates.index(cur), dates.index(ev["date"])
+            ret = strat[i1] / strat[i0] - 1
+            rounds.append({"n": len(rounds) + 1, "s": cur, "e": ev["date"],
+                           "ret": round(ret * 100, 1), "pnl": round(ret * start_cap)})
+            cur = None
+    if cur:
+        i0 = dates.index(cur)
+        ret = strat[-1] / strat[i0] - 1
+        rounds.append({"n": len(rounds) + 1, "s": cur, "e": None,
+                       "ret": round(ret * 100, 1), "pnl": round(ret * start_cap)})
+
     return {
         "dates": dates,
         "div_tr": [round(x, 3) for x in div_tr],
@@ -423,6 +440,7 @@ def compute_curves(rows, tr_rows, pos):
         "weights": weights,
         "stats": {"div_tr": _stats(div_tr), "growth_tr": _stats(growth_tr), "strategy": _stats(strat)},
         "events": events,
+        "rounds": rounds,
         "dca_info": {"unit_amount": unit_user, "half_unit_amount": half_user,
                      "dca_win": pos["dca_win"], "capital": pos["capital"],
                      "used": pos["used"] if pos["used"] is not None else 0},
